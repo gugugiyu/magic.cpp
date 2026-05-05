@@ -85,10 +85,7 @@ class ChatStore {
 		string,
 		{ content: string; extras?: DatabaseMessageExtra[] }
 	>();
-	private messageStatuses = new SvelteMap<
-		string,
-		{ type: 'error'; message: string; statusCode?: number } | { type: 'cancelled' }
-	>();
+	private messageStatuses = new SvelteMap<string, { type: 'cancelled' }>();
 	private activeConversationId = $state<string | null>(null);
 	private isStreamingActive = $state(false);
 	private isEditModeActive = $state(false);
@@ -273,11 +270,6 @@ class ChatStore {
 
 	dismissErrorDialog(): void {
 		this.errorDialogState = null;
-		for (const [id, status] of this.messageStatuses) {
-			if (status.type === 'error') {
-				this.messageStatuses.delete(id);
-			}
-		}
 	}
 
 	clearEditMode(): void {
@@ -338,9 +330,7 @@ class ChatStore {
 		return this.chatLoadingStates.get(convId) || false;
 	}
 
-	getMessageStatus(
-		messageId: string
-	): { type: 'error'; message: string; statusCode?: number } | { type: 'cancelled' } | undefined {
+	getMessageStatus(messageId: string): { type: 'cancelled' } | undefined {
 		return this.messageStatuses.get(messageId);
 	}
 
@@ -714,14 +704,6 @@ class ChatStore {
 			}
 			logger.error('Failed to send message:', error);
 			this.setChatLoading(currentConv.id, false);
-			if (assistantMessage) {
-				const statusCode = error instanceof ApiError ? error.status : undefined;
-				this.messageStatuses.set(assistantMessage.id, {
-					type: 'error',
-					message: error instanceof Error ? error.message : 'Unknown error',
-					statusCode
-				});
-			}
 			this.showErrorDialog(this.resolveErrorDialogState(error));
 		}
 	}
@@ -947,12 +929,6 @@ class ChatStore {
 				}
 				logger.error('Streaming error:', error);
 				cleanupStreamingState();
-				const statusCode = error instanceof ApiError ? error.status : undefined;
-				this.messageStatuses.set(assistantMessage.id, {
-					type: 'error',
-					message: error.message,
-					statusCode
-				});
 				this.showErrorDialog(this.resolveErrorDialogState(error));
 				if (onError) onError(error);
 			}
@@ -1191,14 +1167,6 @@ class ChatStore {
 				return;
 			}
 			logger.error('Failed to update message:', error);
-			if (assistantMessage) {
-				const statusCode = error instanceof ApiError ? error.status : undefined;
-				this.messageStatuses.set(assistantMessage.id, {
-					type: 'error',
-					message: error instanceof Error ? error.message : 'Unknown error',
-					statusCode
-				});
-			}
 			this.showErrorDialog(this.resolveErrorDialogState(error));
 		}
 	}
@@ -1246,14 +1214,6 @@ class ChatStore {
 			}
 			logger.error('Failed to regenerate message:', error);
 			this.setChatLoading(activeConv?.id || '', false);
-			if (assistantMessage) {
-				const statusCode = error instanceof ApiError ? error.status : undefined;
-				this.messageStatuses.set(assistantMessage.id, {
-					type: 'error',
-					message: error instanceof Error ? error.message : 'Unknown error',
-					statusCode
-				});
-			}
 			this.showErrorDialog(this.resolveErrorDialogState(error));
 		}
 	}
@@ -1324,14 +1284,6 @@ class ChatStore {
 			}
 			logger.error('Failed to regenerate message with branching:', error);
 			this.setChatLoading(activeConv?.id || '', false);
-			if (newAssistantMessage) {
-				const statusCode = error instanceof ApiError ? error.status : undefined;
-				this.messageStatuses.set(newAssistantMessage.id, {
-					type: 'error',
-					message: error instanceof Error ? error.message : 'Unknown error',
-					statusCode
-				});
-			}
 			this.showErrorDialog(this.resolveErrorDialogState(error));
 		}
 	}
@@ -1740,14 +1692,6 @@ class ChatStore {
 			}
 			logger.error('Failed to generate response:', error);
 			this.setChatLoading(activeConv.id, false);
-			if (assistantMessage) {
-				const statusCode = error instanceof ApiError ? error.status : undefined;
-				this.messageStatuses.set(assistantMessage.id, {
-					type: 'error',
-					message: error instanceof Error ? error.message : 'Unknown error',
-					statusCode
-				});
-			}
 			this.showErrorDialog(this.resolveErrorDialogState(error));
 		}
 	}

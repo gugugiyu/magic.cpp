@@ -874,7 +874,7 @@
 
 			{#if isExpanded(index, section)}
 				<div class="agentic-inline-content" transition:slide={motionStore.slide()}>
-					<div class="max-h-60 text-xs leading-relaxed break-words whitespace-pre-wrap">
+					<div class="text-xs leading-relaxed break-words whitespace-pre-wrap">
 						{section.content}
 					</div>
 				</div>

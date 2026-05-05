@@ -263,14 +263,6 @@
 
 		{#if messageStatus?.type === 'cancelled'}
 			<div class="mt-2 text-sm text-muted-foreground italic">Response cancelled</div>
-		{:else if messageStatus?.type === 'error'}
-			<div class="mt-2 text-sm text-destructive">
-				<span class="font-medium">Error from upstream</span>
-				{#if messageStatus.statusCode}
-					<span class="text-xs opacity-70"> (HTTP {messageStatus.statusCode})</span>
-				{/if}
-				<p class="mt-1 text-xs opacity-80">{messageStatus.message}</p>
-			</div>
 		{/if}
 	{:else}
 		<div class="text-sm whitespace-pre-wrap">

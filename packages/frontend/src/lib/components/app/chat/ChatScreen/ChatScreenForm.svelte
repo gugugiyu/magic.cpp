@@ -52,7 +52,7 @@
 		const after = message.slice(cursorPos);
 
 		message = `${before}${text}${after}`;
-		
+
 		requestAnimationFrame(() => {
 			const newPos = cursorPos + text.length;
 			textarea.selectionStart = textarea.selectionEnd = newPos;

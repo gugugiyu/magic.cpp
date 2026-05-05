@@ -866,7 +866,7 @@
 				<Brain class="h-3.5 w-3.5 shrink-0" />
 				<span class="agentic-label">
 					Thought
-					{#if !isExpanded(index, section) }
+					{#if !isExpanded(index, section)}
 						<span class="agentic-preview"> — {reasoningPreview}</span>
 					{/if}
 				</span>
@@ -874,7 +874,7 @@
 
 			{#if isExpanded(index, section)}
 				<div class="agentic-inline-content" transition:slide={motionStore.slide()}>
-					<div class="text-xs max-h-60 leading-relaxed break-words whitespace-pre-wrap">
+					<div class="max-h-60 text-xs leading-relaxed break-words whitespace-pre-wrap">
 						{section.content}
 					</div>
 				</div>

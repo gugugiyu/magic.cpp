@@ -24,8 +24,6 @@
 				filesystemStore.toggle(node.path);
 			}
 		} else {
-			console.log('[FileTreeNode] File clicked:', node.path);
-			console.log('[FileTreeNode] onFileSelect callback:', onFileSelect);
 			onFileSelect?.(node.path);
 		}
 	}
@@ -45,7 +43,7 @@
 			<Folder class="h-4 w-4 shrink-0 text-yellow-500" />
 			<span class="truncate font-medium">{node.name}</span>
 		{:else}
-			<div class="flex gap-2 cursor-pointer hover:bg-muted">
+			<div class="flex cursor-pointer gap-2 hover:bg-muted">
 				<span class="ml-0.5 h-4 w-4 shrink-0"></span>
 				<File class="h-4 w-4 shrink-0 text-gray-400" />
 				<span class="truncate text-foreground">{node.name}</span>

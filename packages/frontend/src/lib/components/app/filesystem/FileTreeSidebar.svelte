@@ -30,8 +30,6 @@
 	let hasSearch = $derived(!!filesystemStore.searchQuery.trim());
 
 	function handleFileNodeSelect(path: string) {
-		console.log('[FileTreeSidebar.handleFileNodeSelect] Called with:', path);
-		console.log('[FileTreeSidebar.handleFileNodeSelect] filesystemStore.onFileSelect:', filesystemStore.onFileSelect);
 		filesystemStore.onFileSelect?.(path);
 	}
 

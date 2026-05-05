@@ -81,6 +81,16 @@ class TodoStore {
 		return updated;
 	}
 
+	/** Delete a todo item by its 0-based index */
+	async deleteTodo(convId: string, index: number): Promise<TodoItem[]> {
+		await this.loadTodos(convId);
+		const current = this.getTodos(convId);
+		if (index < 0 || index >= current.length) return current;
+		const updated = current.filter((_, i) => i !== index);
+		await this.setTodos(convId, updated);
+		return updated;
+	}
+
 	/** Format todos as a numbered markdown list for tool return content */
 	formatMarkdownList(todos: TodoItem[]): string {
 		if (todos.length === 0) return 'No todos.';

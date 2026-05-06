@@ -1,3 +1,5 @@
+import { SETTINGS_KEYS } from './settings-keys';
+
 /**
  * List of all numeric fields in settings configuration.
  * These fields will be converted from strings to numbers during save.
@@ -25,6 +27,14 @@ export const NUMERIC_FIELDS = [
 	'agenticMaxTurns',
 	'agenticMaxToolPreviewLines'
 ] as const;
+
+export const OPENAI_SUPPORTED_KEYS = new Set([
+	SETTINGS_KEYS.TEMPERATURE,
+	SETTINGS_KEYS.TOP_P,
+	SETTINGS_KEYS.MAX_TOKENS,
+	SETTINGS_KEYS.PRESENCE_PENALTY,
+	SETTINGS_KEYS.FREQUENCY_PENALTY
+]);
 
 /**
  * Fields that must be positive integers (>= 1).

@@ -92,6 +92,8 @@ export interface ApiModelDataEntry {
 	upstreamId?: string;
 	/** Human-readable label of the owning upstream (backend-specific extension) */
 	upstreamLabel?: string;
+	/** Type of the owning upstream (e.g. 'llamacpp', 'openai') (backend-specific extension) */
+	upstreamType?: string;
 }
 
 export interface ApiModelDetails {

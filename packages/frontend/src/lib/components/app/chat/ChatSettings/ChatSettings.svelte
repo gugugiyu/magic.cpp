@@ -10,7 +10,9 @@
 		Database,
 		Plug,
 		ListFilter,
-		Hammer
+		Hammer,
+		Info,
+		X
 	} from '@lucide/svelte';
 	import {
 		ChatSettingsFooter,
@@ -24,6 +26,7 @@
 	} from '$lib/components/app';
 	import { ScrollArea } from '$lib/components/ui/scroll-area';
 	import { config, settingsStore } from '$lib/stores/settings.svelte';
+	import { selectedModelOption } from '$lib/stores/models.svelte';
 	import {
 		SETTINGS_SECTION_TITLES,
 		SETTINGS_SECTION_SLUGS,
@@ -33,7 +36,8 @@
 		POSITIVE_INTEGER_FIELDS,
 		SETTINGS_COLOR_MODES_CONFIG,
 		SETTINGS_ANIMATION_SPEED_CONFIG,
-		SETTINGS_KEYS
+		SETTINGS_KEYS,
+		OPENAI_SUPPORTED_KEYS
 	} from '$lib/constants';
 	import { applyTheme } from '$lib/utils/theme';
 	import { SettingsFieldType } from '$lib/enums/settings';
@@ -46,9 +50,37 @@
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { presetsStore } from '$lib/stores/presets.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 
 	const SCROLL_CENTER_DELAY_MS = 50;
 	const SCROLL_UPDATE_DELAY_MS = 100;
+
+	let disabledFields = $derived.by(() => {
+		const model = selectedModelOption();
+		if (model?.upstreamType !== 'openai') return new Set<string>();
+		const disabled = new SvelteSet<string>();
+		const samplingSection = settingSections.find(
+			(s) => s.title === SETTINGS_SECTION_TITLES.SAMPLING
+		);
+		const penaltiesSection = settingSections.find(
+			(s) => s.title === SETTINGS_SECTION_TITLES.PENALTIES
+		);
+		for (const field of samplingSection?.fields ?? []) {
+			if (!OPENAI_SUPPORTED_KEYS.has(field.key)) disabled.add(field.key);
+		}
+		for (const field of penaltiesSection?.fields ?? []) {
+			if (!OPENAI_SUPPORTED_KEYS.has(field.key)) disabled.add(field.key);
+		}
+		return disabled;
+	});
+
+	let dismissedOpenAiAlert = $state(false);
+
+	$effect(() => {
+		// Reset dismissal when the disabled set changes (e.g. model switched)
+		const _ = disabledFields;
+		dismissedOpenAiAlert = false;
+	});
 
 	const settingSections: Array<{
 		fields: SettingsFieldConfig[];
@@ -618,6 +650,7 @@
 							<ChatSettingsFields
 								fields={currentSection.fields}
 								{localConfig}
+								{disabledFields}
 								onConfigChange={handleConfigChange}
 								onThemeChange={handleThemeChange}
 							/>
@@ -648,6 +681,7 @@
 											}
 										]}
 										{localConfig}
+										{disabledFields}
 										onConfigChange={handleConfigChange}
 										onThemeChange={handleThemeChange}
 									/>
@@ -662,9 +696,29 @@
 						<BuiltinToolsSection {localConfig} onConfigChange={handleConfigChange} />
 					{:else}
 						<div class="space-y-6">
+							{#if disabledFields.size > 0 && !dismissedOpenAiAlert}
+								<div class="flex items-start gap-2 rounded-md bg-info-bg p-3 text-sm text-info">
+									<Info class="mt-0.5 h-4 w-4 shrink-0" />
+									<span class="flex-1">
+										Some fields are disabled because the selected model is served by an
+										OpenAI-compatible endpoint, which only supports temperature, top_p, max_tokens,
+										presence_penalty, and frequency_penalty.
+									</span>
+									<button
+										type="button"
+										class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-info/20"
+										onclick={() => (dismissedOpenAiAlert = true)}
+										aria-label="Dismiss"
+										title="Dismiss"
+									>
+										<X class="h-3.5 w-3.5" />
+									</button>
+								</div>
+							{/if}
 							<ChatSettingsFields
 								fields={currentSection.fields}
 								{localConfig}
+								{disabledFields}
 								onConfigChange={handleConfigChange}
 								onThemeChange={handleThemeChange}
 							/>

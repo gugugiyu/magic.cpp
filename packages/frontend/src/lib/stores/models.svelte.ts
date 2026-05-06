@@ -308,7 +308,8 @@ class ModelsStore {
 					aliases: item.aliases ?? [],
 					tags: item.tags ?? [],
 					upstreamId: item.upstreamId,
-					upstreamLabel: item.upstreamLabel
+					upstreamLabel: item.upstreamLabel,
+					upstreamType: item.upstreamType
 				} satisfies ModelOption;
 			});
 

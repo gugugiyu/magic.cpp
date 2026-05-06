@@ -151,7 +151,9 @@
 	function groupModelsByUpstream(models: ModelOption[]): Map<string, ModelOption[]> {
 		const groups = new SvelteMap<string, ModelOption[]>();
 		for (const model of models) {
-			const key = model.upstreamLabel || model.upstreamId || 'Unknown';
+			const type = model.upstreamType || 'unknown';
+			const label = model.upstreamLabel || model.upstreamId || 'Unknown';
+			const key = `${type} - ${label}`;
 			if (!groups.has(key)) {
 				groups.set(key, []);
 			}

@@ -176,6 +176,7 @@ export class ModelPool {
 				created: Number(m['created'] ?? 0),
 				upstreamId: upstream.id,
 				upstreamLabel: upstream.label,
+				upstreamType: upstream.type,
 			}))
 			.filter((m) => m.id.length > 0);
 

@@ -170,7 +170,7 @@ export const MATH_SCOPE = {
 	tan: Math.tan,
 
 	pi: Math.PI,
-	e: Math.E,
+	e: Math.E
 };
 
 export const MATH_ALLOWED_IDENTIFIERS = new Set(Object.keys(MATH_SCOPE));

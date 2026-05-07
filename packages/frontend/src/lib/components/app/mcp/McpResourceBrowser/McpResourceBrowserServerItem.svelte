@@ -4,6 +4,7 @@
 	import * as Collapsible from '$lib/components/ui/collapsible';
 	import { cn } from '$lib/components/ui/utils';
 	import { mcpStore } from '$lib/stores/mcp.svelte';
+	import { McpServerIdentity } from '$lib/components/app/mcp';
 	import type { MCPResourceInfo, MCPResourceTemplateInfo, MCPServerResources } from '$lib/types';
 	import { SvelteSet } from 'svelte/reactivity';
 	import {
@@ -156,18 +157,13 @@
 
 		<span class="inline-flex flex-col items-start text-left">
 			<span class="inline-flex items-center justify-start gap-1.5 font-medium">
-				{#if favicon}
-					<img
-						src={favicon}
-						alt=""
-						class="h-4 w-4 shrink-0 rounded-sm"
-						onerror={(e) => {
-							(e.currentTarget as HTMLImageElement).style.display = 'none';
-						}}
-					/>
-				{/if}
-
-				{displayName}
+				<McpServerIdentity
+					{displayName}
+					faviconUrl={favicon}
+					showVersion={false}
+					showWebsite={false}
+					iconClass="h-4 w-4"
+				/>
 			</span>
 
 			<span class="text-xs text-muted-foreground">

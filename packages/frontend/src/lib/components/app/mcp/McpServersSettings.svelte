@@ -146,7 +146,6 @@
 					{:else}
 						<McpServerCard
 							{server}
-							faviconUrl={mcpStore.getServerFavicon(server.id)}
 							enabled={conversationsStore.isMcpServerEnabledForChat(server.id)}
 							onToggle={async () => await conversationsStore.toggleMcpServerForChat(server.id)}
 							onUpdate={(updates) => mcpStore.updateServer(server.id, updates)}

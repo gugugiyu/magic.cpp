@@ -18,7 +18,6 @@
 
 	interface Props {
 		server: MCPServerSettingsEntry;
-		faviconUrl: string | null;
 		enabled?: boolean;
 		onToggle: (enabled: boolean) => void;
 		onUpdate: (updates: Partial<MCPServerSettingsEntry>) => void;
@@ -27,18 +26,11 @@
 		onToolToggle: (toolName: string, enabled: boolean) => void;
 	}
 
-	let {
-		server,
-		faviconUrl,
-		enabled,
-		onToggle,
-		onUpdate,
-		onDelete,
-		isToolEnabled,
-		onToolToggle
-	}: Props = $props();
+	let { server, enabled, onToggle, onUpdate, onDelete, isToolEnabled, onToolToggle }: Props =
+		$props();
 
 	let healthState = $derived<HealthCheckState>(mcpStore.getHealthCheckState(server.id));
+	let faviconUrl = $derived(mcpStore.getServerFavicon(server.id));
 	let displayName = $derived(mcpStore.getServerLabel(server));
 	let isIdle = $derived(healthState.status === HealthCheckStatus.IDLE);
 	let isHealthChecking = $derived(healthState.status === HealthCheckStatus.CONNECTING);

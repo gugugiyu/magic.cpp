@@ -299,7 +299,7 @@ class MCPStore {
 	/**
 	 * Get icon URL for an MCP server by its ID.
 	 * Prefers the server's own icons (from MCP spec) and falls back
-	 * to Google's favicon service.
+	 * to a domain-based favicon service.
 	 * Returns null if server is not found.
 	 */
 	getServerFavicon(serverId: string): string | null {
@@ -308,8 +308,7 @@ class MCPStore {
 		return McpIconService.getServerFavicon(
 			server,
 			healthState.status === HealthCheckStatus.SUCCESS ? healthState : undefined,
-			mode.current ?? 'light',
-			this._proxyAvailable
+			mode.current ?? 'light'
 		);
 	}
 
@@ -971,7 +970,6 @@ class MCPStore {
 	async executeTool(toolCall: MCPToolCall, signal?: AbortSignal): Promise<ToolExecutionResult> {
 		const toolName = toolCall.function.name;
 
-		console.log(this.toolsIndex);
 		const serverName = this.toolsIndex.get(toolName);
 		if (!serverName) throw new Error(`Unknown tool: ${toolName}`);
 

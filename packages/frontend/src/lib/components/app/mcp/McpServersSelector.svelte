@@ -5,6 +5,7 @@
 	import { DropdownMenuSearchable, McpActiveServersAvatars } from '$lib/components/app';
 	import { conversationsStore } from '$lib/stores/conversations.svelte';
 	import { mcpStore } from '$lib/stores/mcp.svelte';
+	import { McpServerIdentity } from '$lib/components/app/mcp';
 	import { HealthCheckStatus } from '$lib/enums';
 	import type { MCPServerSettingsEntry } from '$lib/types';
 
@@ -107,18 +108,13 @@
 							disabled={hasError}
 						>
 							<div class="flex min-w-0 flex-1 items-center gap-2">
-								{#if mcpStore.getServerFavicon(server.id)}
-									<img
-										src={mcpStore.getServerFavicon(server.id)}
-										alt=""
-										class="h-4 w-4 shrink-0 rounded-sm"
-										onerror={(e) => {
-											(e.currentTarget as HTMLImageElement).style.display = 'none';
-										}}
-									/>
-								{/if}
-
-								<span class="truncate text-sm">{getServerLabel(server)}</span>
+								<McpServerIdentity
+									displayName={getServerLabel(server)}
+									faviconUrl={mcpStore.getServerFavicon(server.id)}
+									showVersion={false}
+									showWebsite={false}
+									nameClass="text-sm"
+								/>
 
 								{#if hasError}
 									<span

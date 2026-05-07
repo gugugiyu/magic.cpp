@@ -8,12 +8,16 @@ export const DEFAULT_CLIENT_VERSION = '1.0.0';
 export const DEFAULT_IMAGE_MIME_TYPE = MimeTypeImage.PNG;
 
 /** MIME types considered safe for rendering MCP server icons */
+export const DOMAIN_FAVICON_TEMPLATE = 'https://icons.duckduckgo.com/ip3/{domain}.ico';
+
 export const MCP_ALLOWED_ICON_MIME_TYPES = new Set([
 	MimeTypeImage.PNG,
 	MimeTypeImage.JPEG,
 	MimeTypeImage.JPG,
 	MimeTypeImage.SVG,
-	MimeTypeImage.WEBP
+	MimeTypeImage.WEBP,
+	MimeTypeImage.ICO,
+	MimeTypeImage.ICO_MICROSOFT
 ]);
 
 /**

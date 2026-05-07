@@ -152,6 +152,25 @@ export { default as McpConnectionLogs } from './McpConnectionLogs.svelte';
 export { default as McpServerForm } from './McpServerForm.svelte';
 
 /**
+ * **McpServerIdentity** - Server identity display
+ *
+ * Displays server icon, display name, optional version badge, and optional external link.
+ * Used as a reusable component across MCP server cards, selectors, and resource browsers.
+ *
+ * @example
+ * ```svelte
+ * <McpServerIdentity
+ *   displayName="My Server"
+ *   faviconUrl="https://example.com/favicon.ico"
+ *   {serverInfo}
+ *   showVersion={true}
+ *   showWebsite={true}
+ * />
+ * ```
+ */
+export { default as McpServerIdentity } from './McpServerIdentity.svelte';
+
+/**
  * MCP protocol logo SVG component. Renders the official MCP icon
  * with customizable size via class and style props.
  */

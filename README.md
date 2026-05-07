@@ -146,8 +146,20 @@ docker run \
   -p 3000:3000 \
   -v /path/to/your/data-dir:/app/data \
   -v ./config:/app/config \
+  --name webui \
+  -d \
   --add-host=host.docker.internal:host-gateway \
   webui:latest
+```
+
+This runs the container in [detached mode](https://www.freecodecamp.org/news/docker-detached-mode-explained/), you can easily toggle it on and off with:
+```bash
+# Stop it now
+docker stop webui
+# Start it back again
+docker start webui
+# Or to delete it
+docker stop webui
 ```
 
 ## Run from source

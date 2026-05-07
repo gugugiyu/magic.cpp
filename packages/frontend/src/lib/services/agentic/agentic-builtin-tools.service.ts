@@ -1,6 +1,10 @@
 import { AgenticToolRegistry } from './agentic-tool-registry.service';
 import { AgenticLoopHarness } from './agentic-loop-harness.service';
-import { BUILTIN_TOOL_EXECUTION_TARGET } from '$lib/enums/builtin-tools';
+import {
+	BUILTIN_TOOL_EXECUTION_TARGET,
+	MATH_ALLOWED_IDENTIFIERS,
+	MATH_SCOPE
+} from '$lib/enums/builtin-tools';
 import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
 import { runCommandSessionStore } from '$lib/stores/run-command-session.svelte';
 import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
@@ -15,6 +19,7 @@ import { AttachmentType, MessageRole, MessageType } from '$lib/enums';
 import type { OpenAIToolDefinition } from '$lib/types';
 import type { DatabaseMessageExtra } from '$lib/types/database';
 import type { ApiChatMessageData } from '$lib/types/api';
+import { normalizeCalculatorExpression } from '$lib/utils/formatters';
 
 export class AgenticBuiltinToolExecutor {
 	static async executeBuiltinTool(
@@ -158,14 +163,42 @@ export class AgenticBuiltinToolExecutor {
 		}
 	}
 
+	static validateCalculatorExpression(expression: string): void {
+		if (!/^[0-9a-z_+\-*/%().,\s*]*$/i.test(expression)) {
+			throw new Error('expression contains invalid characters');
+		}
+
+		const identifiers = expression.match(/[a-z_][a-z0-9_]*/gi) ?? [];
+
+		for (const id of identifiers) {
+			if (!MATH_ALLOWED_IDENTIFIERS.has(id)) {
+				throw new Error(`unknown identifier: ${id}`);
+			}
+		}
+	}
+
 	private static executeCalculator(parsed: Record<string, unknown>): string {
-		const expression = String(parsed.expression ?? '');
-		if (!expression) return 'Error: missing expression';
+		const raw = String(parsed.expression ?? '').trim();
+		if (!raw) return 'Error: missing expression';
+
 		try {
-			const result = new Function(`"use strict"; return (${expression})`)();
-			if (typeof result !== 'number' || !isFinite(result)) {
+			// Normalize common LLM hallucinations
+			const expression = normalizeCalculatorExpression(raw);
+
+			// Reject dangerous or unsupported syntax
+			this.validateCalculatorExpression(expression);
+
+			const argNames = Object.keys(MATH_SCOPE);
+			const argValues = Object.values(MATH_SCOPE);
+
+			const result = new Function(...argNames, `"use strict"; return (${expression})`)(
+				...argValues
+			);
+
+			if (typeof result !== 'number' || !Number.isFinite(result)) {
 				return 'Error: expression did not produce a finite number';
 			}
+
 			return String(result);
 		} catch (err) {
 			return `Error: ${err instanceof Error ? err.message : String(err)}`;

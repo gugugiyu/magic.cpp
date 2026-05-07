@@ -62,13 +62,13 @@ export const TOOL_CALCULATOR: OpenAIToolDefinition = {
 	function: {
 		name: 'calculator',
 		description:
-			'Evaluate a mathematical expression and return the numeric result, use this instead of hallucinating numbers. Javascript-compatible expressions allowed.',
+			'Evaluate a mathematical expression and return the numeric result, use this instead of hallucinating numbers. Javascript-compatible expressions allowed. Supports trigonometry, min/max, logarithm, and rounding functions',
 		parameters: {
 			type: 'object',
 			properties: {
 				expression: {
 					type: 'string',
-					description: 'A valid JavaScript arithmetic expression, e.g. "(3 + 4) * 2 / 1.5"'
+					description: 'A valid JavaScript arithmetic expression, e.g. "(3 + 4) * 2 / 1.5", "log(2) + round(3.14) - acos(0.76)'
 				}
 			},
 			required: ['expression']

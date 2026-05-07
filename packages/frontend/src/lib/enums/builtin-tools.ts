@@ -144,3 +144,33 @@ export const BUILTIN_TOOL_SETTING_KEY_TARGET: Record<string, 'frontend' | 'backe
 export function getBuiltinToolNames(): Set<string> {
 	return new Set(BUILTIN_TOOLS.map((t) => t.function.name));
 }
+
+// Limited math scope
+export const MATH_SCOPE = {
+	abs: Math.abs,
+	acos: Math.acos,
+	asin: Math.asin,
+	atan: Math.atan,
+	atan2: Math.atan2,
+	cbrt: Math.cbrt,
+	ceil: Math.ceil,
+	cos: Math.cos,
+	exp: Math.exp,
+	floor: Math.floor,
+	log: Math.log,
+	log10: Math.log10,
+	max: Math.max,
+	min: Math.min,
+	pow: Math.pow,
+	random: Math.random,
+	round: Math.round,
+	sign: Math.sign,
+	sin: Math.sin,
+	sqrt: Math.sqrt,
+	tan: Math.tan,
+
+	pi: Math.PI,
+	e: Math.E,
+};
+
+export const MATH_ALLOWED_IDENTIFIERS = new Set(Object.keys(MATH_SCOPE));

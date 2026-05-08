@@ -122,20 +122,39 @@ export class ChatService {
 			});
 
 		// Filter out image attachments if the model doesn't support vision
-		if (options.model && !modelsStore.modelSupportsVision(options.model)) {
-			normalizedMessages.forEach((msg) => {
+		const _dbg_visionSupported = options.model
+			? modelsStore.modelSupportsVision(options.model)
+			: true;
+		const _dbg_imageCount = normalizedMessages.reduce((n, msg) => {
+			if (Array.isArray(msg.content))
+				return (
+					n +
+					msg.content.filter((p: ApiChatMessageContentPart) => p.type === ContentPartType.IMAGE_URL)
+						.length
+				);
+			return n;
+		}, 0);
+		console.debug(
+			`[ChatService:visionFilter] model="${options.model}" supportsVision=${_dbg_visionSupported} imagePartsInMessages=${_dbg_imageCount} msgCount=${normalizedMessages.length}`
+		);
+		if (options.model && !_dbg_visionSupported) {
+			normalizedMessages.forEach((msg, _dbg_idx) => {
 				if (Array.isArray(msg.content)) {
+					const before = msg.content.length;
 					msg.content = msg.content.filter((part: ApiChatMessageContentPart) => {
 						if (part.type === ContentPartType.IMAGE_URL) {
-							console.info(
-								`[ChatService] Skipping image attachment in message history (model "${options.model}" does not support vision)`
+							console.warn(
+								`[ChatService:visionFilter] STRIPPING image from msg[${_dbg_idx}] role=${msg.role} — model "${options.model}" does not support vision. OBJ_REF=${Object.prototype.toString.call(msg.content)}`
 							);
-
 							return false;
 						}
-
 						return true;
 					});
+					if (msg.content.length !== before) {
+						console.warn(
+							`[ChatService:visionFilter] msg[${_dbg_idx}] content mutated in-place from ${before} parts to ${msg.content.length} — THIS REFERENCE IS SHARED WITH sessionMessages`
+						);
+					}
 					// If only text remains and it's a single part, simplify to string
 					if (msg.content.length === 1 && msg.content[0].type === ContentPartType.TEXT) {
 						msg.content = msg.content[0].text;

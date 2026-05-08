@@ -157,7 +157,12 @@ class ModelsStore {
 	 * Check if a model supports vision modality
 	 */
 	modelSupportsVision(modelId: string): boolean {
-		return this.getModelModalities(modelId)?.vision ?? false;
+		const modalities = this.getModelModalities(modelId);
+		const result = modalities?.vision ?? false;
+		console.debug(
+			`[modelsStore] modelSupportsVision("${modelId}") → ${result} (modalities=${JSON.stringify(modalities)})`
+		);
+		return result;
 	}
 
 	/**

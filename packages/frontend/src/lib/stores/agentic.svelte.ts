@@ -111,7 +111,7 @@ function createDefaultSession(): AgenticSession {
 }
 
 function toAgenticMessages(messages: ApiChatMessageData[]): AgenticMessage[] {
-	return messages.map((message) => {
+	const result = messages.map((message) => {
 		if (
 			message.role === MessageRole.ASSISTANT &&
 			message.tool_calls &&
@@ -120,6 +120,7 @@ function toAgenticMessages(messages: ApiChatMessageData[]): AgenticMessage[] {
 			return {
 				role: MessageRole.ASSISTANT,
 				content: message.content,
+				reasoning_content: message.reasoning_content,
 				tool_calls: message.tool_calls.map((call, index) => ({
 					id: call.id ?? `call_${index}`,
 					type: (call.type as ToolCallType.FUNCTION) ?? ToolCallType.FUNCTION,
@@ -128,6 +129,13 @@ function toAgenticMessages(messages: ApiChatMessageData[]): AgenticMessage[] {
 						arguments: call.function?.arguments ?? ''
 					}
 				}))
+			} satisfies AgenticMessage;
+		}
+		if (message.role === MessageRole.ASSISTANT) {
+			return {
+				role: MessageRole.ASSISTANT,
+				content: message.content,
+				reasoning_content: message.reasoning_content
 			} satisfies AgenticMessage;
 		}
 		if (message.role === MessageRole.TOOL && message.tool_call_id) {
@@ -142,6 +150,16 @@ function toAgenticMessages(messages: ApiChatMessageData[]): AgenticMessage[] {
 			content: message.content
 		} satisfies AgenticMessage;
 	});
+	// Debug: log how many image parts survived the conversion
+	const imgCount = result.reduce((n, m) => {
+		if (Array.isArray(m.content))
+			return n + m.content.filter((p: { type: string }) => p.type === 'image_url').length;
+		return n;
+	}, 0);
+	console.debug(
+		`[toAgenticMessages] converted ${messages.length} messages → ${result.length} AgenticMessages, image_url parts=${imgCount}`
+	);
+	return result;
 }
 
 class AgenticStore {
@@ -386,6 +404,7 @@ class AgenticStore {
 		} = callbacks;
 
 		const sessionMessages: AgenticMessage[] = toAgenticMessages(messages);
+		console.debug(`[AgenticLoop] sessionMessages built, length=${sessionMessages.length}`);
 		let capturedTimings: ChatMessageTimings | undefined;
 		let totalToolCallCount = 0;
 
@@ -410,6 +429,17 @@ class AgenticStore {
 		for (let turn = 0; turn < maxTurns; turn++) {
 			this.updateSession(conversationId, { currentTurn: turn + 1 });
 			agenticTimings.turns = turn + 1;
+
+			// Debug: snapshot image counts per message at turn start
+			const _dbg_turnImgCounts = sessionMessages.map((m, i) => {
+				const imgs = Array.isArray(m.content)
+					? m.content.filter((p: { type: string }) => p.type === 'image_url').length
+					: 0;
+				return `[${i}:${m.role}:imgs=${imgs}:isArr=${Array.isArray(m.content)}]`;
+			});
+			console.debug(
+				`[AgenticLoop] TURN ${turn + 1} start — sessionMessages snapshot: ${_dbg_turnImgCounts.join(' ')}`
+			);
 
 			if (signal?.aborted) {
 				this.completeFlow(capturedTimings, agenticTimings, onFlowComplete);

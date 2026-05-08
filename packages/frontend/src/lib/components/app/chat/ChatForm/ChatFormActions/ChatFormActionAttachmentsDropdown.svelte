@@ -10,7 +10,6 @@
 	import { conversationsStore } from '$lib/stores/conversations.svelte';
 	import { mcpStore } from '$lib/stores/mcp.svelte';
 
-
 	import { HealthCheckStatus } from '$lib/enums';
 	import type { MCPServerSettingsEntry } from '$lib/types';
 
@@ -150,7 +149,6 @@
 	async function toggleMcpTool(serverId: string, toolName: string) {
 		await conversationsStore.toggleMcpToolForChat(serverId, toolName);
 	}
-
 </script>
 
 <div class="flex items-center gap-1 {className}">
@@ -421,7 +419,6 @@
 					</DropdownMenu.SubContent>
 				</DropdownMenu.Sub>
 			{/if}
-
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 </div>

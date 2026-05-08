@@ -163,7 +163,6 @@
 						<span>MCP Resources</span>
 					</button>
 				{/if}
-
 			</div>
 		</Sheet.Content>
 	</Sheet.Root>

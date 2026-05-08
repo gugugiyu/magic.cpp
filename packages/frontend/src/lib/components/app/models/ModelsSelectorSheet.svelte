@@ -165,7 +165,7 @@
 
 	function getDisplayOption(): ModelOption | undefined {
 		if (!isRouter) {
-			const displayModel = selectedModelName() || serverModel || currentModel;
+			const displayModel = serverModel || options[0]?.model;
 			if (displayModel) {
 				return {
 					id: selectedModelName() ? 'selected' : serverModel ? 'current' : 'offline-current',

@@ -4,6 +4,7 @@
 	import {
 		ChatFormActionAttachmentsDropdown,
 		ChatFormActionAttachmentsSheet,
+		ChatFormActionBuiltinTools,
 		ChatFormActionRecord,
 		ChatFormActionSubmit,
 		McpServersSelector,
@@ -267,6 +268,8 @@
 		{/if}
 
 		<McpServersSelector {disabled} onSettingsClick={() => goto('#/settings/mcp')} />
+
+		<ChatFormActionBuiltinTools {disabled} />
 
 		{#if hasTodos}
 			<button

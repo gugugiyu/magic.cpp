@@ -9,11 +9,10 @@
 	import { McpLogo, DropdownMenuSearchable } from '$lib/components/app';
 	import { conversationsStore } from '$lib/stores/conversations.svelte';
 	import { mcpStore } from '$lib/stores/mcp.svelte';
-	import { config, settingsStore } from '$lib/stores/settings.svelte';
+
 
 	import { HealthCheckStatus } from '$lib/enums';
 	import type { MCPServerSettingsEntry } from '$lib/types';
-	import { builtinToolFields, BUILTIN_TOOL_SETTING_KEY_TARGET } from '$lib/enums/builtin-tools';
 
 	interface Props {
 		class?: string;
@@ -102,13 +101,6 @@
 
 	const fileUploadTooltipText = 'Add files, system prompt or MCP Servers';
 
-	let currentConfig = $derived(config());
-
-	function toggleBuiltinTool(key: string, enabled: boolean) {
-		console.log(key as keyof typeof currentConfig, enabled);
-		settingsStore.updateConfig(key as keyof typeof currentConfig, enabled);
-	}
-
 	// ─── MCP Tools sub-menu state ─────────────────────────────────────────────
 	let mcpToolsForToolbar = $derived.by(() => {
 		const result: Array<{
@@ -159,19 +151,6 @@
 		await conversationsStore.toggleMcpToolForChat(serverId, toolName);
 	}
 
-	// ─── Built-in tools grouped by execution target ───────────────────────────
-	let builtinToolsGrouped = $derived.by(() => {
-		const frontend = builtinToolFields.filter(
-			(tool) => BUILTIN_TOOL_SETTING_KEY_TARGET[tool.key] === 'frontend'
-		);
-		const backend = builtinToolFields.filter(
-			(tool) => BUILTIN_TOOL_SETTING_KEY_TARGET[tool.key] === 'backend'
-		);
-		return [
-			{ label: 'Frontend Tools', items: frontend },
-			{ label: 'Backend Tools', items: backend }
-		].filter((g) => g.items.length > 0);
-	});
 </script>
 
 <div class="flex items-center gap-1 {className}">
@@ -443,39 +422,6 @@
 				</DropdownMenu.Sub>
 			{/if}
 
-			<DropdownMenu.Sub>
-				<DropdownMenu.SubTrigger class="flex cursor-pointer items-center gap-2">
-					<Wrench class="h-4 w-4" />
-
-					<span>Built-in tools</span>
-				</DropdownMenu.SubTrigger>
-
-				<DropdownMenu.SubContent class="w-64 pt-0">
-					<div class="px-2 py-1.5">
-						<p class="text-xs font-medium text-muted-foreground">Toggle built-in tools</p>
-						<p class="text-xs text-muted-foreground">Tools are shared across all conversations</p>
-					</div>
-
-					<div class="max-h-64 overflow-y-auto">
-						{#each builtinToolsGrouped as group (group.label)}
-							<div class="sticky top-0 z-10 bg-background px-2 py-1.5">
-								<p class="text-xs font-semibold text-muted-foreground">{group.label}</p>
-							</div>
-							{#each group.items as tool (tool.key)}
-								{@const isEnabled = !!currentConfig[tool.key]}
-								<button
-									type="button"
-									class="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-2 text-left text-sm transition-colors hover:bg-accent"
-									onclick={() => toggleBuiltinTool(tool.key, !isEnabled)}
-								>
-									<span class="text-sm hover:text-foreground">{tool.label}</span>
-									<Switch checked={isEnabled} />
-								</button>
-							{/each}
-						{/each}
-					</div>
-				</DropdownMenu.SubContent>
-			</DropdownMenu.Sub>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 </div>

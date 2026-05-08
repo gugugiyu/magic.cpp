@@ -41,7 +41,7 @@
 			<button
 				type="button"
 				{disabled}
-				class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs text-muted-foreground transition-colors transition-transform duration-75 hover:bg-accent hover:text-accent-foreground active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+				class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs text-muted-foreground transition-colors transition-transform duration-75 hover:bg-accent hover:text-accent-foreground active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
 			>
 				<Wrench class="h-3 w-3" />
 				<span class="tabular-nums">{enabledCount}</span>

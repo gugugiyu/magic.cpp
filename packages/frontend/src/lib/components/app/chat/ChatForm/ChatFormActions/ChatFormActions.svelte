@@ -288,7 +288,7 @@
 	<div class="ml-auto flex items-center gap-1.5">
 		{#if subagentModel}
 			<span
-				class="hidden items-center gap-1 rounded-full border border-border/50 bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground sm:flex"
+				class="hidden items-center gap-1 rounded-sm border border-border/50 bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground sm:flex"
 				title="Subagent model"
 			>
 				<span class="h-1.5 w-1.5 rounded-full bg-primary/60"></span>

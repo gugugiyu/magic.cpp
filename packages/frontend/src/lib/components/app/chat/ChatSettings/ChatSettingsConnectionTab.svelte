@@ -68,8 +68,9 @@
 	let subagentSelectedModel = $derived(subagentConfigStore.config.model);
 	let subagentSummarizeEnabled = $derived(subagentConfigStore.config.summarizeEnabled);
 
-	function handleModelSelect(modelId: string) {
-		modelsStore.selectModelById(modelId);
+	async function handleModelSelect(modelId: string) {
+		await modelsStore.selectModelById(modelId);
+		toast.success(`Model ${modelsStore.selectedModelName} selected`);
 	}
 
 	async function handleRefreshModels() {
@@ -142,6 +143,7 @@
 
 	function handleSubagentModelSelect(modelId: string) {
 		subagentConfigStore.setModel(modelId);
+		toast.success(`Subagent ${subagentConfigStore.getModel()} selected`);
 	}
 
 	function handleSubagentSummarizeToggle(checked: boolean) {

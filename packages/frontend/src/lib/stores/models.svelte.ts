@@ -290,7 +290,7 @@ class ModelsStore {
 			const response = await ModelsService.list();
 
 			const models: ModelOption[] = response.data.map((item: ApiModelDataEntry, index: number) => {
-				const details = response.models?.[index];
+				const details = response.data[index];
 				const rawCapabilities = Array.isArray(details?.capabilities) ? details?.capabilities : [];
 				const displayNameSource =
 					details?.name && details.name.trim().length > 0 ? details.name : item.id;
@@ -307,7 +307,10 @@ class ModelsStore {
 					meta: item.meta ?? null,
 					parsedId: ModelsService.parseModelId(modelId),
 					aliases: item.aliases ?? [],
-					tags: item.tags ?? []
+					tags: item.tags ?? [],
+					upstreamId: details?.upstreamId,
+					upstreamType: details?.upstreamType,
+					upstreamLabel: details?.upstreamLabel
 				} satisfies ModelOption;
 			});
 

@@ -101,14 +101,17 @@
 
 	// Load skills on mount (with TTL caching)
 	let hasLoadedForSession = $state(false);
+	let loadTriggered = $state(false);
+
 	$effect(() => {
-		if (hasLoadedForSession) return;
+		if (hasLoadedForSession || loadTriggered) return;
 
 		const now = Date.now();
 		const isStale = now - lastLoadTime > SKILL_CACHE_TTL_MS;
 		const isEmpty = skillsStore.skills.length === 0;
 
 		if (isStale || isEmpty) {
+			loadTriggered = true;
 			void skillsStore.loadSkills().then(() => {
 				lastLoadTime = Date.now();
 				hasLoadedForSession = true;

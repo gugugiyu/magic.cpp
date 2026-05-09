@@ -30,7 +30,6 @@ import { summarizeConversationTitle } from '$lib/api/conversations.api';
 import {
 	filterByLeafNodeId,
 	findLeafNode,
-	runLegacyMigration,
 	generateConversationTitle,
 	truncateToWords
 } from '$lib/utils';

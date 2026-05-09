@@ -17,7 +17,6 @@
 	import { FORK_TREE_DEPTH_PADDING } from '$lib/constants';
 	import { getAllLoadingChats } from '$lib/stores/chat.svelte';
 	import { conversationsStore, conversations } from '$lib/stores/conversations.svelte';
-	import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
 
 	interface Props {
 		isActive?: boolean;
@@ -46,8 +45,6 @@
 
 	let isLoading = $derived(getAllLoadingChats().includes(conversation.id));
 	let isSummarizing = $derived(conversationsStore.summarizingConversationIds.has(conversation.id));
-	let subagentAvailable = $derived(subagentConfigStore.isConfigured);
-
 	let hasParentInList = $derived(
 		conversation.forkedFromConversationId
 			? conversations().some((c) => c.id === conversation.forkedFromConversationId)
@@ -188,10 +185,7 @@
 						icon: Sparkles,
 						label: 'Summarize',
 						onclick: handleSummarize,
-						disabled: isLoading || isSummarizing || !subagentAvailable,
-						tooltip: subagentAvailable
-							? undefined
-							: 'Subagent is not configured. Please set it up in Settings → Connection.'
+						disabled: isLoading || isSummarizing
 					},
 					{
 						icon: Pencil,

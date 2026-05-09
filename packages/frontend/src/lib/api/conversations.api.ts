@@ -6,6 +6,11 @@
 import { apiFetch, apiPost, apiFetchWithParams } from '$lib/utils/api-fetch';
 import { routeUrl, RouteHandlers } from '$lib/utils/api-routes';
 import type { DatabaseConversation, DatabaseMessage, McpServerOverride } from '$lib/types/database';
+import type { ApiChatCompletionResponse } from '$lib/types';
+import {
+	CONVERSATION_TITLE_SYSTEM_PROMPT,
+	buildConversationTitleUserPrompt
+} from '@shared/constants/prompts-and-tools';
 
 export interface CreateConversationParams {
 	name: string;
@@ -125,4 +130,38 @@ export async function deleteAllConversations(deleteWithForks: boolean = false): 
 	await apiFetch(url, {
 		method: 'DELETE'
 	});
+}
+
+/**
+ * Generate a conversation title using the main model via chat completions.
+ * @param model - The model ID/name to use
+ * @param transcript - Formatted conversation transcript
+ * @returns The generated title string
+ */
+export async function summarizeConversationTitle(
+	model: string,
+	transcript: string
+): Promise<string> {
+	const longContentTimeoutDuration = 120_000;
+	const timeoutDuration = 30_000;
+
+	const data = await apiPost<ApiChatCompletionResponse>(
+		'/v1/chat/completions',
+		{
+			model,
+			messages: [
+				{ role: 'system', content: CONVERSATION_TITLE_SYSTEM_PROMPT },
+				{ role: 'user', content: buildConversationTitleUserPrompt(transcript) }
+			],
+			stream: false
+		},
+		{ timeout: transcript.length > 10_000 ? longContentTimeoutDuration : timeoutDuration }
+	);
+
+	const content = data.choices?.[0]?.message?.content;
+	if (!content) {
+		throw new Error('No content in chat completion response');
+	}
+
+	return content.trim().replace(/^["']|["']$/g, '');
 }

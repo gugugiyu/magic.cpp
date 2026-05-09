@@ -24,8 +24,9 @@ import { toast } from 'svelte-sonner';
 import { DatabaseService } from '$lib/services/database.service';
 import { todoStore } from '$lib/stores/todos.svelte';
 import { config } from '$lib/stores/settings.svelte';
-import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
 import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
+import { selectedModelName } from '$lib/stores/models.svelte';
+import { summarizeConversationTitle } from '$lib/api/conversations.api';
 import {
 	filterByLeafNodeId,
 	findLeafNode,
@@ -504,17 +505,10 @@ class ConversationsStore {
 	}
 
 	/**
-	 * Summarizes a conversation via the subagent and renames it.
+	 * Summarizes a conversation using the main model and renames it.
 	 * @param convId - The conversation ID to summarize and rename
 	 */
 	async summarizeAndRenameConversation(convId: string): Promise<void> {
-		if (!subagentConfigStore.isConfigured) {
-			toast.warning(
-				'Subagent is not configured. Please set up the subagent in Settings → Connection.'
-			);
-			return;
-		}
-
 		try {
 			const messages = await DatabaseService.getConversationMessages(convId);
 			if (messages.length === 0) {
@@ -525,54 +519,21 @@ class ConversationsStore {
 			this.summarizingConversationIds.add(convId);
 
 			const transcript = messages
-				.filter((m) => m.role === MessageRole.USER || m.role === MessageRole.ASSISTANT)
+				.filter(
+					(m) =>
+						m.role === MessageRole.USER ||
+						(m.role === MessageRole.ASSISTANT && m.content.trim().length > 0)
+				)
 				.map((m) => `${m.role === MessageRole.USER ? 'User' : 'Assistant'}: ${m.content}`)
 				.join('\n\n');
 
-			const systemPrompt =
-				'You are a helpful assistant that creates concise conversation titles. Respond with ONLY the title text in English, maximum 10 words. Do not use quotes or punctuation. Just the title.';
-			const userPrompt = `Summarize the following conversation into a concise title (max 10 words, English only):\n\n${transcript}`;
-
-			const subagentModelId = subagentConfigStore.getModel();
-			const endpoint = subagentConfigStore.getEndpoint();
-			const apiKey = subagentConfigStore.getApiKey();
-			const url = `${endpoint}/v1/chat/completions`;
-			const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-			if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
-
-			const requestBody = {
-				model: subagentModelId,
-				messages: [
-					{ role: 'system', content: systemPrompt },
-					{ role: 'user', content: userPrompt }
-				],
-				stream: false
-			};
-
-			const response = await fetch(url, {
-				method: 'POST',
-				headers,
-				body: JSON.stringify(requestBody)
-			});
-
-			if (!response.ok) {
-				const errorText = await response.text().catch(() => 'Unknown error');
-				console.error(`[SummarizeTitle] Failed (${response.status}): ${errorText}`);
-				toast.error('Failed to summarize conversation');
+			const model = selectedModelName();
+			if (!model) {
+				toast.warning('No model selected. Please select a model first.');
 				return;
 			}
 
-			const data = (await response.json()) as {
-				choices?: { message?: { content?: string | null } }[];
-			};
-
-			const content = data.choices?.[0]?.message?.content;
-			if (!content) {
-				toast.error('No summary returned from subagent');
-				return;
-			}
-
-			let title = content.trim().replace(/^["']|["']$/g, '');
+			let title = await summarizeConversationTitle(model, transcript);
 			title = truncateToWords(title, 10);
 
 			if (title) {

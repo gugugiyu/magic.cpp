@@ -32,6 +32,13 @@ Rules:
 - Prefer dense, information-rich phrasing
 - Be under 800 words total`;
 
+export const CONVERSATION_TITLE_SYSTEM_PROMPT =
+	'You are a helpful assistant that creates concise conversation titles. Respond with ONLY the title text in English, maximum 10 words. Do not use quotes or punctuation. Just the title.';
+
+export function buildConversationTitleUserPrompt(transcript: string): string {
+	return `Summarize the following conversation into a concise title (max 10 words, English only):\n\n${transcript}`;
+}
+
 export const TOOL_OUTPUT_SUMMARIZER_PROMPT = `You are an expert tool output summarizer. Your task is to create a concise but comprehensive summary of a tool execution result.
 
 The summary should:

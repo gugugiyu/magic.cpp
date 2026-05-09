@@ -131,7 +131,7 @@
 
 	let activeModelId = $derived.by(() => {
 		const options = modelOptions();
-		
+
 		if (!isRouter) {
 			return options.length > 0 ? options[0].model : null;
 		}

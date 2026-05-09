@@ -173,6 +173,11 @@ export const TOOL_READ_SKILL: OpenAIToolDefinition = {
 				name: {
 					type: 'string',
 					description: 'The name identifier of the skill to read (from list_skill results).'
+				},
+				path: {
+					type: 'string',
+					description:
+						'Optional relative path within the skill directory. If omitted, reads SKILL.md. If the path points to a file, returns its content. If it points to a directory, lists entries at depth 1 only (nested directories are not expanded).'
 				}
 			},
 			required: ['name']

@@ -1,31 +1,8 @@
-import { describe, it, expect, beforeEach } from 'bun:test';
-import { extractSkillName, parseSkillMarkdown } from '../src/services/skill-io.ts';
-
-describe('extractSkillName', () => {
-	it('should return filename for flat skill files', () => {
-		expect(extractSkillName('my-skill')).toBe('my-skill');
-		expect(extractSkillName('test')).toBe('test');
-		expect(extractSkillName('complex-name')).toBe('complex-name');
-	});
-
-	it('should extract skill name from provider convention (skillName/SKILL)', () => {
-		expect(extractSkillName('my-skill/SKILL')).toBe('my-skill');
-		expect(extractSkillName('gemini-skill/SKILL')).toBe('gemini-skill');
-	});
-
-	it('should extract skill name from deeper nesting (category/skillName/SKILL)', () => {
-		expect(extractSkillName('web/my-skill/SKILL')).toBe('my-skill');
-		expect(extractSkillName('category/subfolder/my-skill/SKILL')).toBe('my-skill');
-	});
-
-	it('should return filename if not following provider convention', () => {
-		expect(extractSkillName('folder/test')).toBe('test');
-		expect(extractSkillName('a/b/c')).toBe('c');
-	});
-});
+import { describe, it, expect } from 'bun:test';
+import { parseSkillMarkdown } from '../src/services/skill-io.ts';
 
 describe('parseSkillMarkdown', () => {
-	it('should parse flat skill file without frontmatter', () => {
+	it('should parse skill file without frontmatter', () => {
 		const content = '# My Skill\n\nSome content here.';
 		const skill = parseSkillMarkdown('my-skill', content);
 

@@ -95,7 +95,7 @@ export const BUILTIN_TOOL_EXECUTION_TARGET: Record<string, 'frontend' | 'backend
 	get_location: 'frontend',
 	call_subagent: 'frontend',
 	list_skill: 'frontend',
-	read_skill: 'frontend',
+	read_skill: 'backend',
 	read_file: 'backend',
 	write_file: 'backend',
 	patch_file: 'backend',

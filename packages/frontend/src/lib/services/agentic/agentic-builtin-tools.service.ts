@@ -135,8 +135,6 @@ export class AgenticBuiltinToolExecutor {
 				};
 			case 'list_skill':
 				return { content: await this.executeListSkill() };
-			case 'read_skill':
-				return { content: await this.executeReadSkill(parsed, conversationId) };
 			case 'create_todo': {
 				const texts = Array.isArray(parsed.todos)
 					? parsed.todos.filter((t: unknown) => typeof t === 'string')
@@ -462,21 +460,5 @@ export class AgenticBuiltinToolExecutor {
 			});
 		}
 		return JSON.stringify({ skills: entries });
-	}
-
-	private static async executeReadSkill(
-		parsed: Record<string, unknown>,
-		_conversationId: string
-	): Promise<string> {
-		const name = String(parsed.name ?? '');
-		if (!name) {
-			return JSON.stringify({ error: 'Missing required parameter: name' });
-		}
-		await skillsStore.loadSkillsIfStale(30_000);
-		const content = skillsStore.getReadSkillContent(name);
-		if (content === null) {
-			return JSON.stringify({ error: `Skill "${name}" not found or not enabled.` });
-		}
-		return JSON.stringify({ name, content });
 	}
 }

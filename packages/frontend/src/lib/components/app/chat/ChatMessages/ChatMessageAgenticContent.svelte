@@ -276,15 +276,18 @@
 		};
 	}
 
-	/** Safely extract the skill name from a read_skill section's toolArgs string. */
-	function parseReadSkillName(section: (typeof sectionsParsed)[number]): string {
-		if (!section.toolArgs) return '';
+	/** Safely extract name and path from a read_skill section's toolArgs string. */
+	function parseReadSkillArgs(section: (typeof sectionsParsed)[number]): {
+		name: string;
+		path: string;
+	} {
+		if (!section.toolArgs) return { name: '', path: '' };
 		try {
 			const raw =
 				typeof section.toolArgs === 'string' ? JSON.parse(section.toolArgs) : section.toolArgs;
-			return String(raw?.name ?? '');
+			return { name: String(raw?.name ?? ''), path: String(raw?.path ?? '') };
 		} catch {
-			return '';
+			return { name: '', path: '' };
 		}
 	}
 
@@ -658,11 +661,18 @@
 								? 'Error finding skills'
 								: 'Model found skills'}
 					{:else if isReadSkill}
+						{@const readSkillArgs = parseReadSkillArgs(section)}
+						{@const isMainSkillFile = !readSkillArgs.path || readSkillArgs.path === 'SKILL.md'}
 						{#if isPending}
-							Model now reading skill {parseReadSkillName(section)}...
+							{isMainSkillFile ? 'Model now reading skill' : 'Model now exploring'}
+							{isMainSkillFile ? readSkillArgs.name : readSkillArgs.path}...
 						{:else}
-							{hasError ? 'Error reading skill' : 'Model read skill'}
-							{parseReadSkillName(section)}
+							{hasError
+								? 'Error reading skill'
+								: isMainSkillFile
+									? 'Model read skill'
+									: 'Model explored more about the skill'}
+							{isMainSkillFile ? readSkillArgs.name : ''}
 						{/if}
 					{:else if isFileTool}
 						{isPending

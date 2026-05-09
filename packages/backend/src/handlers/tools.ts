@@ -1,7 +1,15 @@
-import { join, relative } from 'path';
+import { join, relative, resolve } from 'path';
 import { readdir, stat, rename } from 'node:fs/promises';
 import type { Config } from '../config.ts';
 import { sandboxPath, isBinaryExtension, hasBinaryBytes, ensureParentDir } from '../utils/sandbox.ts';
+import {
+	findSkillSource,
+	readSkillContent,
+	readSkillFile,
+	listSkillDirectory,
+	parseSkillMarkdown,
+	resolveSkillDir
+} from '../services/skill-io.ts';
 
 interface BackendToolResult {
 	result: string;
@@ -117,6 +125,41 @@ const BACKEND_TOOL_HANDLERS: Record<string, BackendToolHandler> = {
 		const dateStr = `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}`;
 		const tzAbbr = parts.find((p) => p.type === 'timeZoneName')?.value ?? tz;
 		return { result: JSON.stringify({ iso: dateStr, timezone: tz, tz_abbr: tzAbbr }) };
+	},
+
+	async read_skill(args, config) {
+		const name = String(args.name ?? '');
+		if (!name) return { result: 'Error: name is required' };
+
+		const relPath = args.path != null ? String(args.path) : null;
+
+		const found = await findSkillSource(name);
+		if (!found) return { result: `Error: skill "${name}" not found or not enabled` };
+
+		if (!relPath) {
+			const content = await readSkillContent(found.storeRoot, name);
+			if (content === null) return { result: `Error: SKILL.md not found for "${name}"` };
+			return { result: JSON.stringify({ name, content }) };
+		}
+
+		const dir = resolveSkillDir(found.storeRoot, name);
+		const fullPath = resolve(dir, relPath);
+		if (!fullPath.startsWith(dir)) return { result: 'Error: path escapes skill directory' };
+
+		try {
+			const s = await stat(fullPath);
+			if (s.isDirectory()) {
+				const listing = await listSkillDirectory(found.storeRoot, name, relPath);
+				if (listing === null) return { result: `Error: directory not found: ${relPath}` };
+				return { result: JSON.stringify({ name, path: relPath, listing }) };
+			}
+
+			const content = await readSkillFile(found.storeRoot, name, relPath);
+			if (content === null) return { result: `Error: file not found: ${relPath}` };
+			return { result: JSON.stringify({ name, path: relPath, content }) };
+		} catch {
+			return { result: `Error: path not found: ${relPath}` };
+		}
 	},
 
 	async read_file(args, config) {

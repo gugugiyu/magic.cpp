@@ -146,7 +146,7 @@
 	});
 
 	let subagentModel = $derived.by(() => {
-		if (!subagentConfigStore.isConfigured) return null;
+		if (!subagentConfigStore.isConfigured || !config().builtinToolCallSubagent) return null;
 		const model = subagentConfigStore.getModel();
 		return model.split('/').pop() ?? model;
 	});

@@ -5,7 +5,7 @@
 	import { setChatActionsContext } from '$lib/contexts';
 	import { MessageRole, AttachmentType } from '$lib/enums';
 	import { chatStore } from '$lib/stores/chat.svelte';
-	import { conversationsStore, activeConversation } from '$lib/stores/conversations.svelte';
+	import { conversationsStore } from '$lib/stores/conversations.svelte';
 	import { config } from '$lib/stores/settings.svelte';
 	import { motionStore } from '$lib/stores/motion.svelte';
 	import { fly } from 'svelte/transition';
@@ -27,7 +27,7 @@
 
 	let { class: className, messages = [], onUserAction }: Props = $props();
 
-	let allConversationMessages = $state<DatabaseMessage[]>([]);
+	let allConversationMessages = $derived(conversationsStore.allActiveMessages);
 	const currentConfig = config();
 
 	setChatActionsContext({
@@ -102,26 +102,8 @@
 	});
 
 	function refreshAllMessages() {
-		const conversation = activeConversation();
-
-		if (conversation) {
-			return conversationsStore.getConversationMessages(conversation.id).then((msgs) => {
-				allConversationMessages = msgs;
-			});
-		} else {
-			allConversationMessages = [];
-			return Promise.resolve();
-		}
+		return conversationsStore.refreshActiveMessages();
 	}
-
-	// Single effect that tracks both conversation and message changes
-	$effect(() => {
-		const conversation = activeConversation();
-
-		if (conversation) {
-			refreshAllMessages().catch((err) => console.error('Failed to refresh messages:', err));
-		}
-	});
 
 	let displayMessages = $derived.by(() => {
 		if (!messages.length) {
@@ -246,6 +228,8 @@
 
 		return result;
 	});
+
+	$inspect(displayMessages)
 
 	/**
 	 * Extract tokensSaved from a compaction summary message's extras.

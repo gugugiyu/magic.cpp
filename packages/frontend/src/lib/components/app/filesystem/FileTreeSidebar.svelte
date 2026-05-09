@@ -32,10 +32,6 @@
 	function handleFileNodeSelect(path: string) {
 		filesystemStore.onFileSelect?.(path);
 	}
-
-	$effect(() => {
-		console.log('[FileTreeSidebar] onFileSelect callback:', filesystemStore.onFileSelect);
-	});
 </script>
 
 {#if open}

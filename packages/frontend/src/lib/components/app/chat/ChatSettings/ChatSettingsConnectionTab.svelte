@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Plug, Check, X, RefreshCw, Loader2, ChevronDown } from '@lucide/svelte';
+	import { Plug, X, RefreshCw, Loader2, ChevronDown } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -92,10 +92,16 @@
 
 	function handleEndpointChange() {
 		const trimmed = endpointInput.trim();
-		if (trimmed && trimmed !== serverEndpointStore.getBaseUrl()) {
-			serverEndpointStore.setBaseUrl(trimmed);
-			dismissedError = null;
+		if (!trimmed) return;
+		try {
+			new URL(trimmed);
+			if (trimmed !== serverEndpointStore.getBaseUrl()) {
+				serverEndpointStore.setBaseUrl(trimmed);
+				dismissedError = null;
+			}
 			toast.success('Server endpoint updated');
+		} catch {
+			toast.error('Invalid server endpoint URL');
 		}
 	}
 
@@ -169,22 +175,16 @@
 	<div class="space-y-3">
 		<label for="server-endpoint" class="text-sm font-medium"> Server Endpoint </label>
 
-		<div class="flex gap-2">
-			<Input
-				id="server-endpoint"
-				type="url"
-				bind:value={endpointInput}
-				onblur={handleEndpointChange}
-				onkeydown={handleEndpointKeydown}
-				oninput={handleEndpointInput}
-				placeholder="http://localhost:8080"
-				class="w-full"
-			/>
-
-			<Button variant="outline" size="icon" onclick={handleEndpointChange} title="Save endpoint">
-				<Check class="h-4 w-4" />
-			</Button>
-		</div>
+		<Input
+			id="server-endpoint"
+			type="url"
+			bind:value={endpointInput}
+			onblur={handleEndpointChange}
+			onkeydown={handleEndpointKeydown}
+			oninput={handleEndpointInput}
+			placeholder="http://localhost:8080"
+			class="w-full"
+		/>
 
 		<div class="flex items-center justify-between">
 			<p class="text-xs text-muted-foreground">
@@ -208,7 +208,7 @@
 				<Loader2 class="mr-2 h-4 w-4 animate-spin" />
 				Refreshing...
 			{:else}
-				<RefreshCw class="mr-2 h-4 w-4" />
+				<RefreshCw class={`mr-2 h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
 				Refresh Models
 			{/if}
 		</Button>

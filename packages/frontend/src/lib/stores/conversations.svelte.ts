@@ -74,6 +74,9 @@ class ConversationsStore {
 	/** Messages in the active conversation (filtered by currNode path) */
 	activeMessages = $state<DatabaseMessage[]>([]);
 
+	/** All messages in the active conversation (unfiltered, for sibling navigation) */
+	allActiveMessages = $state<DatabaseMessage[]>([]);
+
 	/** Whether the store has been initialized */
 	isInitialized = $state(false);
 
@@ -305,6 +308,7 @@ class ConversationsStore {
 
 			if (conversation.currNode) {
 				const allMessages = await DatabaseService.getConversationMessages(convId);
+				this.allActiveMessages = allMessages;
 				const filteredMessages = filterByLeafNodeId(
 					allMessages,
 					conversation.currNode,
@@ -313,6 +317,7 @@ class ConversationsStore {
 				this.activeMessages = filteredMessages;
 			} else {
 				const messages = await DatabaseService.getConversationMessages(convId);
+				this.allActiveMessages = messages;
 				this.activeMessages = messages;
 			}
 			this.lastCompactionSummaryId = null;
@@ -331,6 +336,7 @@ class ConversationsStore {
 	clearActiveConversation(): void {
 		this.activeConversation = null;
 		this.activeMessages = [];
+		this.allActiveMessages = [];
 		this.lastCompactionSummaryId = null;
 		this.lastCompactionTokensSaved = null;
 		// reload MCP defaults so new chats inherit persisted state
@@ -413,6 +419,7 @@ class ConversationsStore {
 		if (!this.activeConversation) return;
 
 		const allMessages = await DatabaseService.getConversationMessages(this.activeConversation.id);
+		this.allActiveMessages = allMessages;
 
 		if (allMessages.length === 0) {
 			this.activeMessages = [];

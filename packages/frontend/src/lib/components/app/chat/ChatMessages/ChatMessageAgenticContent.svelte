@@ -194,12 +194,21 @@
 						s.type === AgenticSectionType.TOOL_CALL ||
 						s.type === AgenticSectionType.TOOL_CALL_PENDING ||
 						s.type === AgenticSectionType.TOOL_CALL_STREAMING;
-					if (!isT) break;
+					const isReasoning =
+						s.type === AgenticSectionType.REASONING ||
+						s.type === AgenticSectionType.REASONING_PENDING;
+					if (!isT && !isReasoning) break;
 					groupSections.push(s);
 					groupIndices.push(indices[i]);
 					i++;
 				}
-				if (groupSections.length >= 2) {
+				const toolCount = groupSections.filter(
+					(s) =>
+						s.type === AgenticSectionType.TOOL_CALL ||
+						s.type === AgenticSectionType.TOOL_CALL_PENDING ||
+						s.type === AgenticSectionType.TOOL_CALL_STREAMING
+				).length;
+				if (toolCount >= 2) {
 					clusters.push({ type: 'tool-group', sections: groupSections, indices: groupIndices });
 				} else {
 					clusters.push({ type: 'single', section: groupSections[0], index: groupIndices[0] });
@@ -455,7 +464,13 @@
 </script>
 
 {#snippet renderToolGroup(cluster: Extract<SectionCluster, { type: 'tool-group' }>)}
-	{@const toolNames = cluster.sections.map((s) => s.toolName || 'tool')}
+	{@const toolNames = cluster.sections
+		.filter((s) =>
+			s.type === AgenticSectionType.TOOL_CALL ||
+			s.type === AgenticSectionType.TOOL_CALL_PENDING ||
+			s.type === AgenticSectionType.TOOL_CALL_STREAMING
+		)
+		.map((s) => s.toolName || 'tool')}
 	{@const hasAnyPending = cluster.sections.some(
 		(s) =>
 			s.type === AgenticSectionType.TOOL_CALL_PENDING ||

@@ -203,6 +203,7 @@
 				}
 			}
 
+			//console.log("HERE", boundaryIndices, visibleIdx, result)
 			const siblingInfo = getMessageSiblings(allConversationMessages, msg.id);
 
 			result.push({
@@ -228,8 +229,6 @@
 
 		return result;
 	});
-
-	$inspect(displayMessages);
 
 	/**
 	 * Extract tokensSaved from a compaction summary message's extras.

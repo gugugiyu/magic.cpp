@@ -155,7 +155,7 @@ class ConversationsStore {
 		try {
 			// @deprecated Legacy migration for old marker-based messages.
 			// Remove once all users have migrated to the structured format.
-			await runLegacyMigration();
+			// await runLegacyMigration();
 
 			await this.loadConversations();
 			this.isInitialized = true;
@@ -298,7 +298,6 @@ class ConversationsStore {
 	async loadConversation(convId: string): Promise<boolean> {
 		try {
 			const conversation = await DatabaseService.getConversation(convId);
-
 			if (!conversation) {
 				return false;
 			}

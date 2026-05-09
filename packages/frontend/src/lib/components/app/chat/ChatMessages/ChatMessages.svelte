@@ -229,7 +229,7 @@
 		return result;
 	});
 
-	$inspect(displayMessages)
+	$inspect(displayMessages);
 
 	/**
 	 * Extract tokensSaved from a compaction summary message's extras.

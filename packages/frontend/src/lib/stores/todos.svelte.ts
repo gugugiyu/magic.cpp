@@ -23,7 +23,11 @@ class TodoStore {
 		}
 
 		try {
-			const conv = await DatabaseService.getConversation(convId);
+			// Use active conversation if already loaded to avoid duplicate API fetch
+			const conv =
+				conversationsStore.activeConversation?.id === convId
+					? conversationsStore.activeConversation
+					: await DatabaseService.getConversation(convId);
 			if (conv?.todos) {
 				this.conversationTodos.set(convId, conv.todos);
 			}

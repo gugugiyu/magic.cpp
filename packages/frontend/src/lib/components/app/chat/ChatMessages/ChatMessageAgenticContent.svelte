@@ -465,10 +465,11 @@
 
 {#snippet renderToolGroup(cluster: Extract<SectionCluster, { type: 'tool-group' }>)}
 	{@const toolNames = cluster.sections
-		.filter((s) =>
-			s.type === AgenticSectionType.TOOL_CALL ||
-			s.type === AgenticSectionType.TOOL_CALL_PENDING ||
-			s.type === AgenticSectionType.TOOL_CALL_STREAMING
+		.filter(
+			(s) =>
+				s.type === AgenticSectionType.TOOL_CALL ||
+				s.type === AgenticSectionType.TOOL_CALL_PENDING ||
+				s.type === AgenticSectionType.TOOL_CALL_STREAMING
 		)
 		.map((s) => s.toolName || 'tool')}
 	{@const hasAnyPending = cluster.sections.some(

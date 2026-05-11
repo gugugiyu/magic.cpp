@@ -153,6 +153,7 @@ export async function handleUpdateConversation(
       updates.lastModified = body.lastModified;
     if (body.pinned !== undefined) updates.pinned = body.pinned;
     if (body.todos !== undefined) updates.todos = body.todos;
+    if (body.folderId !== undefined) updates.folderId = body.folderId;
 
     updateConversation(db, id, updates);
 

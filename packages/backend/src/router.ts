@@ -12,6 +12,7 @@ import * as conversationHandlers from "./handlers/conversations.ts";
 import * as messageHandlers from "./handlers/messages.ts";
 import * as skillHandlers from "./handlers/skills.ts";
 import * as presetHandlers from "./handlers/presets.ts";
+import * as folderHandlers from "./handlers/folders.ts";
 import { handleExecuteTool, handleGetAllowedCommands } from "./handlers/tools.ts";
 import { handleFileSystem, handleFileSystemDiff } from "./handlers/filesystem.ts";
 import { createLogger } from "./utils/logger.ts";
@@ -138,6 +139,24 @@ const handlers: Record<string, Handler> = {
 
   deletePreset: (_req, { id }, _ctx) =>
     presetHandlers.handleDeletePreset(getDatabase(), id),
+
+  getFolders: (_req, _params, _ctx) =>
+    folderHandlers.handleGetFolders(getDatabase()),
+
+  createFolder: (req, _params, _ctx) =>
+    folderHandlers.handleCreateFolder(req, getDatabase()),
+
+  getFolder: (_req, { id }, _ctx) =>
+    folderHandlers.handleGetFolder(getDatabase(), id),
+
+  updateFolder: (req, { id }, _ctx) =>
+    folderHandlers.handleUpdateFolder(req, getDatabase(), id),
+
+  deleteFolder: (_req, { id }, _ctx) =>
+    folderHandlers.handleDeleteFolder(getDatabase(), id),
+
+  getFolderConversations: (_req, { id }, _ctx) =>
+    folderHandlers.handleGetFolderConversations(getDatabase(), id),
 
   executeTool: (req, _params, { config }) =>
     handleExecuteTool(req, config),

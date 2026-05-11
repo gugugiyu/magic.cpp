@@ -37,6 +37,7 @@ import type {
 	ChatMessageTimings,
 	// Database types
 	DatabaseConversation,
+	DatabaseFolder,
 	DatabaseMessage,
 	DatabaseMessageExtra,
 	DatabaseMessageExtraAudioFile,
@@ -101,6 +102,7 @@ declare global {
 		ChatUploadedFile,
 		// Database types
 		DatabaseConversation,
+		DatabaseFolder,
 		DatabaseMessage,
 		DatabaseMessageExtra,
 		DatabaseMessageExtraAudioFile,

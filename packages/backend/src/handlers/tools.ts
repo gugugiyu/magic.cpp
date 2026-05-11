@@ -10,6 +10,11 @@ import {
 	parseSkillMarkdown,
 	resolveSkillDir
 } from '../services/skill-io.ts';
+import { getDatabase } from '../database/index.ts';
+import { getAllConversations, getConversation } from '../database/queries/conversations.ts';
+import { getConversationMessages, buildMessageTree } from '../database/queries/messages.ts';
+import { getAllFolders, getFolder } from '../database/queries/folders.ts';
+import { getConversationsByFolderId } from '../database/queries/conversations.ts';
 
 interface BackendToolResult {
 	result: string;
@@ -424,6 +429,45 @@ const BACKEND_TOOL_HANDLERS: Record<string, BackendToolHandler> = {
 		} catch (err) {
 			return { result: `Error: ${(err as Error).message}` };
 		}
+	},
+
+	async get_conversation() {
+		const db = getDatabase();
+		const conversations = getAllConversations(db);
+		return { result: JSON.stringify(conversations) };
+	},
+
+	async read_conversation(args) {
+		const id = String(args.id ?? '');
+		if (!id) return { result: 'Error: id is required' };
+
+		const db = getDatabase();
+		const conversation = getConversation(db, id);
+		if (!conversation) return { result: `Error: conversation "${id}" not found` };
+
+		const messages = getConversationMessages(db, id);
+		const messagesWithTree = buildMessageTree(messages);
+
+		return { result: JSON.stringify({ conversation, messages: messagesWithTree }) };
+	},
+
+	async list_folders() {
+		const db = getDatabase();
+		const folders = getAllFolders(db);
+		return { result: JSON.stringify(folders) };
+	},
+
+	async get_folders(args) {
+		const id = String(args.id ?? '');
+		if (!id) return { result: 'Error: id is required' };
+
+		const db = getDatabase();
+		const folder = getFolder(db, id);
+		if (!folder) return { result: `Error: folder "${id}" not found` };
+
+		const conversations = getConversationsByFolderId(db, id);
+
+		return { result: JSON.stringify({ folder, conversations }) };
 	},
 };
 

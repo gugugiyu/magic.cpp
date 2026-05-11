@@ -18,6 +18,7 @@ export function createConversation(db: DrizzleDB, conversation: DatabaseConversa
 			? JSON.stringify(conversation.mcpServerOverrides)
 			: null,
 		forkedFromConversationId: conversation.forkedFromConversationId ?? null,
+		folderId: conversation.folderId ?? null,
 		pinned: conversation.pinned ?? null,
 		todos: conversation.todos ? JSON.stringify(conversation.todos) : null
 	}).run();
@@ -56,6 +57,9 @@ export function updateConversation(
 	}
 	if (updates.forkedFromConversationId !== undefined) {
 		set.forkedFromConversationId = updates.forkedFromConversationId ?? null;
+	}
+	if (updates.folderId !== undefined) {
+		set.folderId = updates.folderId ?? null;
 	}
 	if (updates.pinned !== undefined) {
 		set.pinned = updates.pinned ?? null;
@@ -109,6 +113,16 @@ export function clearForkParentForAll(db: DrizzleDB): void {
 	db.update(conversationsTable).set({ forkedFromConversationId: null }).run();
 }
 
+export function getConversationsByFolderId(db: DrizzleDB, folderId: string): DatabaseConversation[] {
+	const rows = db
+		.select()
+		.from(conversationsTable)
+		.where(eq(conversationsTable.folderId, folderId))
+		.orderBy(desc(conversationsTable.lastModified))
+		.all();
+	return rows.map(rowToConversation);
+}
+
 function rowToConversation(row: Conversation): DatabaseConversation {
 	return {
 		id: row.id,
@@ -119,6 +133,7 @@ function rowToConversation(row: Conversation): DatabaseConversation {
 			? JSON.parse(row.mcpServerOverrides)
 			: undefined,
 		forkedFromConversationId: row.forkedFromConversationId ?? null,
+		folderId: row.folderId ?? null,
 		pinned: row.pinned ?? null,
 		todos: row.todos ? JSON.parse(row.todos) : undefined
 	};

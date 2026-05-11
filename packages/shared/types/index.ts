@@ -101,6 +101,15 @@ export interface TodoItem {
 	done: boolean;
 }
 
+export interface DatabaseFolder {
+	id: string;
+	name: string;
+	description: string;
+	summary: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
 export interface DatabaseConversation {
 	currNode: string | null;
 	id: string;
@@ -108,6 +117,7 @@ export interface DatabaseConversation {
 	name: string;
 	mcpServerOverrides?: McpServerOverride[];
 	forkedFromConversationId?: string | null;
+	folderId?: string | null;
 	pinned?: boolean | null;
 	todos?: TodoItem[];
 }

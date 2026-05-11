@@ -1,6 +1,17 @@
 import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
+export const folders = sqliteTable('folders', {
+	id: text('id').primaryKey(),
+	name: text('name').notNull(),
+	description: text('description').default(''),
+	summary: text('summary').default(''),
+	createdAt: integer('created_at').notNull().default(sql`(unixepoch() * 1000)`),
+	updatedAt: integer('updated_at').notNull().default(sql`(unixepoch() * 1000)`)
+}, (table) => [
+	index('idx_folder_updated').on(table.updatedAt)
+]);
+
 export const conversations = sqliteTable('conversations', {
 	id: text('id').primaryKey(),
 	name: text('name').notNull(),
@@ -8,12 +19,14 @@ export const conversations = sqliteTable('conversations', {
 	currNode: text('curr_node'),
 	mcpServerOverrides: text('mcp_server_overrides'),
 	forkedFromConversationId: text('forked_from_conversation_id'),
+	folderId: text('folder_id').references(() => folders.id, { onDelete: 'set null' }),
 	createdAt: integer('created_at').notNull().default(sql`(unixepoch() * 1000)`),
 	pinned: integer('pinned', { mode: 'boolean' }),
 	todos: text('todos')
 }, (table) => [
 	index('idx_conv_last_modified').on(table.lastModified),
-	index('idx_conv_forked').on(table.forkedFromConversationId)
+	index('idx_conv_forked').on(table.forkedFromConversationId),
+	index('idx_conv_folder').on(table.folderId)
 ]);
 
 export const messages = sqliteTable('messages', {
@@ -54,3 +67,5 @@ export type NewConversation = typeof conversations.$inferInsert;
 export type NewMessage = typeof messages.$inferInsert;
 export type Preset = typeof presets.$inferSelect;
 export type NewPreset = typeof presets.$inferInsert;
+export type Folder = typeof folders.$inferSelect;
+export type NewFolder = typeof folders.$inferInsert;

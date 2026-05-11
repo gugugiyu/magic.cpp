@@ -392,6 +392,69 @@ export const TOOL_READ_TODO: OpenAIToolDefinition = {
 	}
 };
 
+export const TOOL_GET_CONVERSATION: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'get_conversation',
+		description: 'Get a list of all conversations with their basic metadata (id, name, folderId, lastModified).',
+		parameters: {
+			type: 'object',
+			properties: {},
+			required: []
+		}
+	}
+};
+
+export const TOOL_READ_CONVERSATION: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'read_conversation',
+		description: 'Read the full message history of a specific conversation by its ID.',
+		parameters: {
+			type: 'object',
+			properties: {
+				id: {
+					type: 'string',
+					description: 'The ID of the conversation to read.'
+				}
+			},
+			required: ['id']
+		}
+	}
+};
+
+export const TOOL_LIST_FOLDERS: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'list_folders',
+		description: 'Get a list of all folders with their basic metadata (id, name, description, summary).',
+		parameters: {
+			type: 'object',
+			properties: {},
+			required: []
+		}
+	}
+};
+
+export const TOOL_GET_FOLDERS: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'get_folders',
+		description: 'Get detailed information about one or more folders by their IDs.',
+		parameters: {
+			type: 'object',
+			properties: {
+				ids: {
+					type: 'array',
+					description: 'Array of folder IDs to retrieve.',
+					items: { type: 'string' }
+				}
+			},
+			required: ['ids']
+		}
+	}
+};
+
 export const BUILTIN_TOOLS: OpenAIToolDefinition[] = [
 	TOOL_CALCULATOR,
 	TOOL_GET_TIME,
@@ -409,5 +472,9 @@ export const BUILTIN_TOOLS: OpenAIToolDefinition[] = [
 	TOOL_RUN_COMMAND,
 	TOOL_CREATE_TODO,
 	TOOL_MARK_TODO,
-	TOOL_READ_TODO
+	TOOL_READ_TODO,
+	TOOL_GET_CONVERSATION,
+	TOOL_READ_CONVERSATION,
+	TOOL_LIST_FOLDERS,
+	TOOL_GET_FOLDERS
 ];

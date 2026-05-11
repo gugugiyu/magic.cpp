@@ -655,7 +655,13 @@ class ChatStore {
 			if (isNewConversation) {
 				const rootId = await DatabaseService.createRootMessage(currentConv.id);
 				const currentConfig = config();
-				const systemPrompt = currentConfig.systemMessage?.toString().trim();
+				let systemPrompt = currentConfig.systemMessage?.toString().trim();
+				const folderMemory = conversationsStore.getFolderMemoryForConversation(currentConv.id);
+				if (folderMemory) {
+					systemPrompt = systemPrompt
+						? `${systemPrompt}\n\n--- Folder Memory ---\n${folderMemory}`
+						: folderMemory;
+				}
 				if (systemPrompt) {
 					const systemMessage = await DatabaseService.createSystemMessage(
 						currentConv.id,
@@ -946,6 +952,28 @@ class ChatStore {
 				tokenCache
 			);
 			dispatchMessages = expanded as (DatabaseMessage | { role: MessageRole; content: string })[];
+		}
+
+		const folderMemory = conversationsStore.getFolderMemoryForConversation(convId);
+		if (folderMemory) {
+			const hasSystem = dispatchMessages.some((m) => m.role === MessageRole.SYSTEM);
+			if (hasSystem) {
+				dispatchMessages = dispatchMessages.map((msg) => {
+					if (msg.role === MessageRole.SYSTEM) {
+						const currentContent = 'content' in msg ? msg.content : '';
+						const injectedContent = currentContent
+							? `${currentContent}\n\n--- Folder Memory ---\n${folderMemory}`
+							: folderMemory;
+						return { ...msg, content: injectedContent };
+					}
+					return msg;
+				});
+			} else {
+				dispatchMessages = [
+					{ role: MessageRole.SYSTEM, content: `--- Folder Memory ---\n${folderMemory}` },
+					...dispatchMessages
+				];
+			}
 		}
 
 		const agenticConfig = agenticStore.getConfig(currentConfig, perChatOverrides);
@@ -1372,10 +1400,35 @@ class ChatStore {
 			const originalContent = dbMessage.content;
 			const originalReasoning = dbMessage.reasoningContent || '';
 			const conversationContext = conversationsStore.activeMessages.slice(0, idx);
-			const contextWithContinue = [
+			let contextWithContinue = [
 				...conversationContext,
 				{ role: MessageRole.ASSISTANT as const, content: originalContent }
 			];
+
+			const folderMemory = conversationsStore.getFolderMemoryForConversation(activeConv.id);
+			if (folderMemory) {
+				const hasSystem = contextWithContinue.some((m) => m.role === MessageRole.SYSTEM);
+				if (hasSystem) {
+					contextWithContinue = contextWithContinue.map((msg) => {
+						if (msg.role === MessageRole.SYSTEM) {
+							const currentContent = 'content' in msg ? msg.content : '';
+							const injectedContent = currentContent
+								? `${currentContent}\n\n--- Folder Memory ---\n${folderMemory}`
+								: folderMemory;
+							return { ...msg, content: injectedContent };
+						}
+						return msg;
+					});
+				} else {
+					contextWithContinue = [
+						{
+							role: MessageRole.SYSTEM as const,
+							content: `--- Folder Memory ---\n${folderMemory}`
+						},
+						...contextWithContinue
+					];
+				}
+			}
 
 			let appendedContent = '';
 			let appendedReasoning = '';

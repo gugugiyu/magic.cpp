@@ -156,6 +156,26 @@ export const apiRoutes: RouteDef[] = [
         ],
       },
       {
+        path: "folders",
+        methods: {
+          GET: "getFolders",
+          POST: "createFolder",
+        },
+        children: [
+          {
+            path: ":id",
+            methods: {
+              GET: "getFolder",
+              PUT: "updateFolder",
+              DELETE: "deleteFolder",
+            },
+            children: [
+              { path: "conversations", methods: { GET: "getFolderConversations" } },
+            ],
+          },
+        ],
+      },
+      {
         path: "tools/execute",
         methods: { POST: "executeTool" },
       },

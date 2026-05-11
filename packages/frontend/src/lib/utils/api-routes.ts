@@ -138,6 +138,14 @@ export const RouteHandlers = {
 	updatePreset: 'updatePreset',
 	deletePreset: 'deletePreset',
 
+	// Folders
+	getFolders: 'getFolders',
+	createFolder: 'createFolder',
+	getFolder: 'getFolder',
+	updateFolder: 'updateFolder',
+	deleteFolder: 'deleteFolder',
+	getFolderConversations: 'getFolderConversations',
+
 	// Tools
 	executeTool: 'executeTool',
 	getAllowedCommands: 'getAllowedCommands',

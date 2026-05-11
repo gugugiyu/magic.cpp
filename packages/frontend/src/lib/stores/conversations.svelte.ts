@@ -28,6 +28,13 @@ import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
 import { selectedModelName } from '$lib/stores/models.svelte';
 import { summarizeConversationTitle } from '$lib/api/conversations.api';
 import {
+	createFolder,
+	getAllFolders,
+	updateFolder as updateFolderApi,
+	deleteFolder as deleteFolderApi,
+	getFolderConversations
+} from '$lib/api/folders.api';
+import {
 	filterByLeafNodeId,
 	findLeafNode,
 	generateConversationTitle,
@@ -90,6 +97,12 @@ class ConversationsStore {
 
 	/** IDs of conversations currently being summarized for renaming */
 	summarizingConversationIds = $state<SvelteSet<string>>(new SvelteSet());
+
+	/** List of all folders */
+	folders = $state<DatabaseFolder[]>([]);
+
+	/** Map of folder ID -> conversations in that folder */
+	folderConversations = $state<Map<string, DatabaseConversation[]>>(new Map());
 
 	/** Pending MCP server overrides for new conversations (before first message) */
 	pendingMcpServerOverrides = $state<McpServerOverride[]>(ConversationsStore.loadMcpDefaults());
@@ -157,6 +170,7 @@ class ConversationsStore {
 			// await runLegacyMigration();
 
 			await this.loadConversations();
+			await this.loadFolders();
 			this.isInitialized = true;
 		} catch (error) {
 			console.error('Failed to initialize conversations:', error);
@@ -259,11 +273,17 @@ class ConversationsStore {
 	/**
 	 * Creates a new conversation and navigates to it
 	 * @param name - Optional name for the conversation
+	 * @param folderId - Optional folder ID to assign the conversation to
 	 * @returns The ID of the created conversation
 	 */
-	async createConversation(name?: string): Promise<string> {
+	async createConversation(name?: string, folderId?: string | null): Promise<string> {
 		const conversationName = name || `Chat ${new Date().toLocaleString()}`;
 		const conversation = await DatabaseService.createConversation(conversationName);
+
+		if (folderId) {
+			conversation.folderId = folderId;
+			await DatabaseService.updateConversation(conversation.id, { folderId });
+		}
 
 		if (this.pendingMcpServerOverrides.length > 0) {
 			// Deep clone to plain objects (Svelte 5 $state uses Proxies which can't be cloned to IndexedDB)
@@ -279,6 +299,13 @@ class ConversationsStore {
 		}
 
 		this.conversations = [conversation, ...this.conversations];
+
+		if (folderId) {
+			const existingConvs = this.folderConversations.get(folderId) ?? [];
+			this.folderConversations.set(folderId, [...existingConvs, conversation]);
+			this.folderConversations = new Map(this.folderConversations);
+		}
+
 		this.activeConversation = conversation;
 		this.activeMessages = [];
 		this.lastCompactionSummaryId = null;
@@ -895,6 +922,166 @@ class ConversationsStore {
 	}
 
 	/**
+	 *
+	 *
+	 * Folder Management
+	 *
+	 *
+	 */
+
+	/**
+	 * Loads all folders from the backend.
+	 */
+	async loadFolders(): Promise<void> {
+		try {
+			this.folders = await getAllFolders();
+		} catch (error) {
+			console.error('Failed to load folders:', error);
+		}
+	}
+
+	/**
+	 * Creates a new folder.
+	 */
+	async createFolder(name: string, description?: string): Promise<DatabaseFolder | null> {
+		try {
+			const folder = await createFolder(name, description);
+			this.folders = [folder, ...this.folders];
+			toast.success('Folder created');
+			return folder;
+		} catch (error) {
+			console.error('Failed to create folder:', error);
+			toast.error('Failed to create folder');
+			return null;
+		}
+	}
+
+	/**
+	 * Updates a folder.
+	 */
+	async updateFolder(
+		id: string,
+		updates: { name?: string; description?: string; summary?: string }
+	): Promise<boolean> {
+		try {
+			const updated = await updateFolderApi(id, updates);
+			const index = this.folders.findIndex((f) => f.id === id);
+			if (index !== -1) {
+				this.folders[index] = updated;
+				this.folders = [...this.folders];
+			}
+			return true;
+		} catch (error) {
+			console.error('Failed to update folder:', error);
+			toast.error('Failed to update folder');
+			return false;
+		}
+	}
+
+	/**
+	 * Deletes a folder.
+	 */
+	async deleteFolder(id: string): Promise<boolean> {
+		try {
+			await deleteFolderApi(id);
+			this.folders = this.folders.filter((f) => f.id !== id);
+			this.conversations = this.conversations.map((c) =>
+				c.folderId === id ? { ...c, folderId: null } : c
+			);
+			this.folderConversations.delete(id);
+			this.folderConversations = new Map(this.folderConversations);
+			toast.success('Folder deleted');
+			return true;
+		} catch (error) {
+			console.error('Failed to delete folder:', error);
+			toast.error('Failed to delete folder');
+			return false;
+		}
+	}
+
+	/**
+	 * Moves a conversation to a folder.
+	 */
+	async moveConversationToFolder(convId: string, folderId: string | null): Promise<boolean> {
+		try {
+			await DatabaseService.updateConversation(convId, { folderId });
+			const convIndex = this.conversations.findIndex((c) => c.id === convId);
+			if (convIndex !== -1) {
+				const oldFolderId = this.conversations[convIndex].folderId;
+				this.conversations[convIndex].folderId = folderId;
+				this.conversations = [...this.conversations];
+
+				if (oldFolderId) {
+					const oldConvs = this.folderConversations.get(oldFolderId) ?? [];
+					this.folderConversations.set(
+						oldFolderId,
+						oldConvs.filter((c) => c.id !== convId)
+					);
+				}
+				if (folderId) {
+					const conv = this.conversations[convIndex];
+					const newConvs = this.folderConversations.get(folderId) ?? [];
+					this.folderConversations.set(folderId, [...newConvs, conv]);
+				}
+				this.folderConversations = new Map(this.folderConversations);
+			}
+			if (this.activeConversation?.id === convId) {
+				this.activeConversation = { ...this.activeConversation, folderId };
+			}
+			toast.success(folderId ? 'Moved to folder' : 'Removed from folder');
+			return true;
+		} catch (error) {
+			console.error('Failed to move conversation to folder:', error);
+			toast.error('Failed to move conversation to folder');
+			return false;
+		}
+	}
+
+	/**
+	 * Gets the folder for a conversation.
+	 */
+	getFolderForConversation(convId: string): DatabaseFolder | undefined {
+		const conv = this.conversations.find((c) => c.id === convId);
+		if (!conv?.folderId) return undefined;
+		return this.folders.find((f) => f.id === conv.folderId);
+	}
+
+	/**
+	 * Gets conversations in a folder.
+	 */
+	async loadFolderConversations(folderId: string): Promise<DatabaseConversation[]> {
+		try {
+			const convs = await getFolderConversations(folderId);
+			this.folderConversations.set(folderId, convs);
+			this.folderConversations = new Map(this.folderConversations);
+			return convs;
+		} catch (error) {
+			console.error('Failed to load folder conversations:', error);
+			return [];
+		}
+	}
+
+	/**
+	 * Gets folder memory (summary) for a conversation's folder.
+	 * Returns null if folder memory is disabled, conversation has no folder, or folder has no summary.
+	 */
+	getFolderMemoryForConversation(convId: string): string | null {
+		if (!config().folderMemoryEnabled) return null;
+		const folder = this.getFolderForConversation(convId);
+		if (!folder) return null;
+		if (!folder.summary || folder.summary.trim().length === 0) return null;
+		return folder.summary;
+	}
+
+	/**
+	 *
+	 *
+	 * Fork Conversation
+	 *
+	 *
+	 */
+
+	/**
 	 * Forks a conversation at a specific message, creating a new conversation
 	 * containing messages from root up to the target message, then navigates to it.
 	 *
@@ -909,6 +1096,7 @@ class ConversationsStore {
 		if (!this.activeConversation) return null;
 
 		try {
+			const sourceFolderId = this.activeConversation.folderId;
 			const newConv = await DatabaseService.forkConversation(
 				this.activeConversation.id,
 				messageId,
@@ -916,6 +1104,10 @@ class ConversationsStore {
 			);
 
 			this.conversations = [newConv, ...this.conversations];
+
+			if (sourceFolderId) {
+				await this.moveConversationToFolder(newConv.id, sourceFolderId);
+			}
 
 			await goto(`#/chat/${newConv.id}`);
 

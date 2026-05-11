@@ -91,9 +91,11 @@ export const SETTING_CONFIG_DEFAULT: Record<string, string | number | boolean | 
 	builtinToolMutatingFileTools: false,
 	builtinToolRunCommand: false,
 	builtinToolTodoList: false,
+	builtinToolFolderTools: false,
 	// experimental features
 	pyInterpreterEnabled: false,
-	enableContinueGeneration: false
+	enableContinueGeneration: false,
+	folderMemoryEnabled: true
 };
 
 export const SETTING_CONFIG_INFO: Record<string, string> = {
@@ -215,12 +217,16 @@ export const SETTING_CONFIG_INFO: Record<string, string> = {
 		'Enable the run_command tool that lets the model execute whitelisted commands inside the sandbox. Each command also requires per-session user approval.',
 	builtinToolTodoList:
 		'Enable todo list tools (create_todo, mark_todo) that let the model create and mark tasks for the current conversation.',
+	builtinToolFolderTools:
+		'Enable folder tools (get_conversation, read_conversation, list_folders, get_folders) that let the model query conversations and folders.',
 	pyInterpreterEnabled:
 		'Enable Python interpreter using Pyodide. Allows running Python code in markdown code blocks.',
 	enableContinueGeneration:
 		'Enable "Continue" button for assistant messages. Currently works only with non-reasoning models.',
 	animationSpeed:
-		'Controls the speed of UI animations and transitions. "None" disables all animations for accessibility or performance. "Slow" reduces motion for a calmer experience. "Base" is the default balanced speed. "Fast" makes interactions feel snappier.'
+		'Controls the speed of UI animations and transitions. "None" disables all animations for accessibility or performance. "Slow" reduces motion for a calmer experience. "Base" is the default balanced speed. "Fast" makes interactions feel snappier.',
+	folderMemoryEnabled:
+		'When enabled, folder memory (summary) is automatically injected into the system prompt for conversations belonging to a folder.'
 };
 
 export const SETTINGS_COLOR_MODES_CONFIG = [

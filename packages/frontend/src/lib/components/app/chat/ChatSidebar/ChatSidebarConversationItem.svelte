@@ -9,11 +9,13 @@
 		GitBranch,
 		Pin,
 		PinOff,
-		Sparkles
+		Sparkles,
+		FolderInput,
+		FolderX,
 	} from '@lucide/svelte';
-	import { DropdownMenuActions } from '$lib/components/app';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { FORK_TREE_DEPTH_PADDING } from '$lib/constants';
 	import { getAllLoadingChats } from '$lib/stores/chat.svelte';
 	import { conversationsStore, conversations } from '$lib/stores/conversations.svelte';
@@ -89,13 +91,16 @@
 		conversationsStore.summarizeAndRenameConversation(conversation.id);
 	}
 
+	async function handleMoveToFolder(folderId: string | null) {
+		await conversationsStore.moveConversationToFolder(conversation.id, folderId);
+	}
+
 	$effect(() => {
 		if (!dropdownOpen) {
 			renderActionsDropdown = false;
 		}
 	});
 
-	// React to store-based editing state instead of document events
 	$effect(() => {
 		const editingId = conversationsStore.editingConversationId;
 		if (editingId === conversation.id && isActive) {
@@ -171,47 +176,113 @@
 
 	{#if renderActionsDropdown}
 		<div class="actions flex items-center">
-			<DropdownMenuActions
-				triggerIcon={MoreHorizontal}
-				triggerTooltip="More actions"
-				bind:open={dropdownOpen}
-				actions={[
-					{
-						icon: conversation.pinned ? PinOff : Pin,
-						label: conversation.pinned ? 'Unpin' : 'Pin',
-						onclick: handleTogglePin
-					},
-					{
-						icon: Sparkles,
-						label: 'Summarize',
-						onclick: handleSummarize,
-						disabled: isLoading || isSummarizing
-					},
-					{
-						icon: Pencil,
-						label: 'Edit',
-						onclick: handleEdit,
-						shortcut: ['shift', 'cmd', 'e']
-					},
-					{
-						icon: Download,
-						label: 'Export',
-						onclick: (e: Event) => {
+			<DropdownMenu.Root bind:open={dropdownOpen}>
+				<DropdownMenu.Trigger
+					class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md p-0 text-sm font-medium transition-colors hover:bg-muted-foreground hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
+					onclick={(e) => e.stopPropagation()}
+				>
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							<MoreHorizontal class="h-3 w-3" />
+							<span class="sr-only">More actions</span>
+						</Tooltip.Trigger>
+						<Tooltip.Content>
+							<p>More actions</p>
+						</Tooltip.Content>
+					</Tooltip.Root>
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content class="z-[999999] w-48">
+					<DropdownMenu.Item onclick={handleTogglePin}>
+						<div class="flex items-center gap-2">
+							{#if conversation.pinned}
+								<PinOff class="h-4 w-4" />
+								Unpin
+							{:else}
+								<Pin class="h-4 w-4" />
+								Pin
+							{/if}
+						</div>
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={handleSummarize} disabled={isLoading || isSummarizing}>
+						<div class="flex items-center gap-2">
+							<Sparkles class="h-4 w-4" />
+							Summarize
+						</div>
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={handleEdit}>
+						<div class="flex items-center gap-2">
+							<Pencil class="h-4 w-4" />
+							Edit
+						</div>
+						<kbd class="ml-auto flex items-center gap-0.5 text-xs opacity-50">
+							<span class="text-[10px]">⇧</span>
+							<span class="text-[10px]">⌘</span>
+							E
+						</kbd>
+					</DropdownMenu.Item>
+					<DropdownMenu.Item
+						onclick={(e: Event) => {
 							e.stopPropagation();
 							conversationsStore.downloadConversation(conversation.id);
-						},
-						shortcut: ['shift', 'cmd', 's']
-					},
-					{
-						icon: Trash2,
-						label: 'Delete',
-						onclick: handleDelete,
-						variant: 'destructive',
-						shortcut: ['shift', 'cmd', 'd'],
-						separator: true
-					}
-				]}
-			/>
+						}}
+					>
+						<div class="flex items-center gap-2">
+							<Download class="h-4 w-4" />
+							Export
+						</div>
+						<kbd class="ml-auto flex items-center gap-0.5 text-xs opacity-50">
+							<span class="text-[10px]">⇧</span>
+							<span class="text-[10px]">⌘</span>
+							S
+						</kbd>
+					</DropdownMenu.Item>
+					<DropdownMenu.Sub>
+						<DropdownMenu.SubTrigger>
+							<div class="flex items-center gap-2">
+								<FolderInput class="h-4 w-4" />
+								Move to folder
+							</div>
+						</DropdownMenu.SubTrigger>
+						<DropdownMenu.SubContent class="z-[999999]">
+							{#if conversation.folderId}
+								<DropdownMenu.Item onclick={() => handleMoveToFolder(null)}>
+									<div class="flex items-center gap-2">
+										<FolderX class="h-4 w-4" />
+										Remove from folder
+									</div>
+								</DropdownMenu.Item>
+								<DropdownMenu.Separator />
+							{/if}
+							{#each conversationsStore.folders as folder (folder.id)}
+								<DropdownMenu.Item
+									onclick={() => handleMoveToFolder(folder.id)}
+									disabled={conversation.folderId === folder.id}
+								>
+									<div class="flex items-center gap-2">
+										<FolderInput class="h-4 w-4" />
+										{folder.name}
+									</div>
+								</DropdownMenu.Item>
+							{/each}
+							{#if conversationsStore.folders.length === 0}
+								<DropdownMenu.Label class="text-muted-foreground">No folders</DropdownMenu.Label>
+							{/if}
+						</DropdownMenu.SubContent>
+					</DropdownMenu.Sub>
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item onclick={handleDelete} variant="destructive">
+						<div class="flex items-center gap-2">
+							<Trash2 class="h-4 w-4" />
+							Delete
+						</div>
+						<kbd class="ml-auto flex items-center gap-0.5 text-xs opacity-50">
+							<span class="text-[10px]">⇧</span>
+							<span class="text-[10px]">⌘</span>
+							D
+						</kbd>
+					</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
 		</div>
 	{/if}
 </button>

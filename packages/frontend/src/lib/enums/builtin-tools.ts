@@ -18,7 +18,11 @@ export const BUILTIN_TOOL_NAMES = {
 	RUN_COMMAND: 'run_command',
 	CREATE_TODO: 'create_todo',
 	MARK_TODO: 'mark_todo',
-	READ_TODO: 'read_todo'
+	READ_TODO: 'read_todo',
+	GET_CONVERSATION: 'get_conversation',
+	READ_CONVERSATION: 'read_conversation',
+	LIST_FOLDERS: 'list_folders',
+	GET_FOLDERS: 'get_folders'
 } as const;
 
 export type BuiltinToolName = (typeof BUILTIN_TOOL_NAMES)[keyof typeof BUILTIN_TOOL_NAMES];
@@ -85,6 +89,13 @@ export const builtinToolFields = [
 		iconColor: 'var(--success)',
 		description:
 			'Enable todo list tools (create_todo, mark_todo) that let the model create and mark tasks for the current conversation.'
+	},
+	{
+		key: SETTINGS_KEYS.BUILTIN_TOOL_FOLDER_TOOLS,
+		label: 'Folder tools',
+		iconColor: 'var(--purple)',
+		description:
+			'Enable folder tools (get_conversation, read_conversation, list_folders, get_folders) that let the model query conversations and folders.'
 	}
 ] as const;
 
@@ -106,7 +117,11 @@ export const BUILTIN_TOOL_EXECUTION_TARGET: Record<string, 'frontend' | 'backend
 	run_command: 'backend',
 	create_todo: 'frontend',
 	mark_todo: 'frontend',
-	read_todo: 'frontend'
+	read_todo: 'frontend',
+	get_conversation: 'backend',
+	read_conversation: 'backend',
+	list_folders: 'backend',
+	get_folders: 'backend'
 };
 
 /** Maps settings keys to the tool names they enable. */
@@ -124,7 +139,13 @@ const SETTINGS_KEY_TO_TOOLS: Record<string, string[]> = {
 		'move_file'
 	],
 	[SETTINGS_KEYS.BUILTIN_TOOL_RUN_COMMAND]: ['run_command'],
-	[SETTINGS_KEYS.BUILTIN_TOOL_TODO_LIST]: ['create_todo', 'mark_todo', 'read_todo']
+	[SETTINGS_KEYS.BUILTIN_TOOL_TODO_LIST]: ['create_todo', 'mark_todo', 'read_todo'],
+	[SETTINGS_KEYS.BUILTIN_TOOL_FOLDER_TOOLS]: [
+		'get_conversation',
+		'read_conversation',
+		'list_folders',
+		'get_folders'
+	]
 };
 
 /**

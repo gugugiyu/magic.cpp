@@ -108,8 +108,24 @@
 	let welcomeMessage = $state(getWelcomeMessage());
 
 	let isEmpty = $derived(
-		showCenteredEmpty && !activeConversation() && activeMessages().length === 0 && !isLoading()
+		(showCenteredEmpty || (activeConversation() && activeMessages().length === 0)) && !isLoading()
 	);
+
+	let activeFolderName = $derived.by(() => {
+		const conv = activeConversation();
+		if (!conv?.folderId) return null;
+		return conversationsStore.folders.find((f) => f.id === conv.folderId)?.name ?? null;
+	});
+
+	let placeholderHint = $derived.by(() => {
+		const base = serverStore.props?.modalities?.audio
+			? 'Record audio, type a message '
+			: 'Type a message';
+		if (activeFolderName) {
+			return `${activeFolderName} - ${base}`;
+		}
+		return base;
+	});
 
 	let activeErrorDialog = $derived(errorDialog());
 	let isServerLoading = $derived(serverLoading());
@@ -517,9 +533,7 @@
 				<h1 class="mb-2 text-2xl font-semibold tracking-tight md:text-3xl">{welcomeMessage}</h1>
 
 				<p class="text-muted-foreground md:text-lg">
-					{serverStore.props?.modalities?.audio
-						? 'Record audio, type a message '
-						: 'Type a message'} or upload files to get started
+					{placeholderHint} or upload files to get started
 				</p>
 
 				{#if presetsStore.activePreset && presetsStore.activePreset.commonPrompts.length > 0}

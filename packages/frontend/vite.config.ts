@@ -115,7 +115,12 @@ export default defineConfig({
 			}
 		}
 	},
-	plugins: [tailwindcss(), sveltekit(), devtoolsJson(), llamaCppBuildPlugin()],
+	plugins: [
+		tailwindcss(),
+		sveltekit(),
+		...(process.env.NODE_ENV !== 'production' ? [devtoolsJson()] : []),
+		llamaCppBuildPlugin()
+	],
 	test: {
 		projects: [
 			{

@@ -12,7 +12,7 @@
 		"start": "bun run src/index.ts",
 		"check": "tsc --noEmit",
 		"mock": "bun run --watch ./mocks/mock-server.ts",
-		"build": "bun build src/index.ts --outdir dist --target=bun --bundle"
+		"build": "bun build src/index.ts --outdir dist --target=bun --bundle --minify"
 	},
 	"dependencies": {
 		"diff": "^9.0.0",

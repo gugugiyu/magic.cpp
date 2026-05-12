@@ -18,11 +18,12 @@ const config = {
 			pages: '../public',
 			assets: '../public',
 			fallback: 'index.html',
-			precompress: false,
+			precompress: true,
 			strict: true
 		}),
 		output: {
-			bundleStrategy: 'single'
+			bundleStrategy: 'single',
+			preloadStrategy: 'preload-js'
 		},
 		alias: {
 			$styles: 'src/styles',

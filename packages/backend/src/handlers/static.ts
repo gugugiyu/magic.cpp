@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'fs';
 const MIME: Record<string, string> = {
 	'.html': 'text/html; charset=utf-8',
 	'.js': 'application/javascript',
+	'.mjs': 'application/javascript',
 	'.css': 'text/css',
 	'.json': 'application/json',
 	'.png': 'image/png',
@@ -16,6 +17,8 @@ const MIME: Record<string, string> = {
 	'.woff2': 'font/woff2',
 	'.ttf': 'font/ttf',
 	'.webp': 'image/webp',
+	'.br': 'application/octet-stream',
+	'.gz': 'application/octet-stream',
 };
 
 /** Path prefixes that are definitely API routes — never serve the SPA shell for these. */

@@ -11,7 +11,7 @@
 		PinOff,
 		Sparkles,
 		FolderInput,
-		FolderX,
+		FolderX
 	} from '@lucide/svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Tooltip from '$lib/components/ui/tooltip';

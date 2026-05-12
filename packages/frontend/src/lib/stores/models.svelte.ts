@@ -4,12 +4,16 @@ import { ServerModelStatus, ModelModality } from '$lib/enums';
 import { ModelsService } from '$lib/services/models.service';
 import { PropsService } from '$lib/services/props.service';
 import { serverStore } from '$lib/stores/server.svelte';
+import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
+import { createModuleLogger } from '$lib/utils/logger';
 import { TTLCache } from '$lib/utils';
 import {
 	MODEL_PROPS_CACHE_TTL_MS,
 	MODEL_PROPS_CACHE_MAX_ENTRIES,
 	FAVORITE_MODELS_LOCALSTORAGE_KEY
 } from '$lib/constants';
+
+const log = createModuleLogger('modelsStore');
 
 /**
  * modelsStore - Reactive store for model management in both MODEL and ROUTER modes
@@ -158,10 +162,9 @@ class ModelsStore {
 	 */
 	modelSupportsVision(modelId: string): boolean {
 		const modalities = this.getModelModalities(modelId);
-		const result = modalities?.vision ?? false;
-		console.debug(
-			`[modelsStore] modelSupportsVision("${modelId}") → ${result} (modalities=${JSON.stringify(modalities)})`
-		);
+		const serverDetected = modalities?.vision ?? false;
+		const result = modelCapabilityStore.isVisionEnabled(modelId, serverDetected);
+		log.debug(`modelSupportsVision("${modelId}") → ${result} (server=${serverDetected})`);
 		return result;
 	}
 
@@ -169,7 +172,9 @@ class ModelsStore {
 	 * Check if a model supports audio modality
 	 */
 	modelSupportsAudio(modelId: string): boolean {
-		return this.getModelModalities(modelId)?.audio ?? false;
+		const modalities = this.getModelModalities(modelId);
+		const serverDetected = modalities?.audio ?? false;
+		return modelCapabilityStore.isAudioEnabled(modelId, serverDetected);
 	}
 
 	/**
@@ -358,7 +363,7 @@ class ModelsStore {
 				this.selectModelById(o[0].id);
 			}
 		} catch (error) {
-			console.warn('Failed to fetch router models:', error);
+			log.warn('Failed to fetch router models:', error);
 			this.routerModels = [];
 		}
 	}
@@ -390,7 +395,7 @@ class ModelsStore {
 			this.modelPropsCache.set(modelId, props);
 			return props;
 		} catch (error) {
-			console.warn(`Failed to fetch props for model ${modelId}:`, error);
+			log.warn(`Failed to fetch props for model ${modelId}:`, error);
 			return null;
 		} finally {
 			this.modelPropsFetching.delete(modelId);
@@ -428,7 +433,7 @@ class ModelsStore {
 
 			this.propsCacheVersion++;
 		} catch (error) {
-			console.warn('Failed to fetch modalities for loaded models:', error);
+			log.warn('Failed to fetch modalities for loaded models:', error);
 		}
 	}
 
@@ -452,7 +457,7 @@ class ModelsStore {
 
 			this.propsCacheVersion++;
 		} catch (error) {
-			console.warn(`Failed to update modalities for model ${modelId}:`, error);
+			log.warn(`Failed to update modalities for model ${modelId}:`, error);
 		}
 	}
 

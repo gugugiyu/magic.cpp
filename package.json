@@ -6,5 +6,8 @@
     "server:dev": "bun run --filter server dev",
     "server:mock": "bun run --filter server mock"
   },
-  "workspaces": ["packages/*"]
+  "workspaces": ["packages/*"],
+  "devDependencies": {
+    "lightningcss-cli": "^1.32.0"
+  }
 }

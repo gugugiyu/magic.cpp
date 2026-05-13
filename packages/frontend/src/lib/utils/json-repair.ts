@@ -9,7 +9,7 @@ function devLog(...args: unknown[]): void {
 
 /* ─── Markdown fences ────────────────────────────────────────────────────── */
 
-function stripMarkdownFences(input: string): string {
+export function stripMarkdownFences(input: string): string {
 	let result = input.trim();
 	// Remove leading fence
 	if (result.startsWith('```')) {

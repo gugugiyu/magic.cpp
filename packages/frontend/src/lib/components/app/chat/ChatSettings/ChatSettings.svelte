@@ -51,6 +51,7 @@
 	import { toast } from 'svelte-sonner';
 	import { presetsStore } from '$lib/stores/presets.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte';
 
 	const SCROLL_CENTER_DELAY_MS = 50;
 	const SCROLL_UPDATE_DELAY_MS = 100;
@@ -693,7 +694,35 @@
 							</SettingsSectionDivider>
 						</div>
 					{:else if currentSection.title == SETTINGS_SECTION_TITLES.TOOLS}
-						<BuiltinToolsSection {localConfig} onConfigChange={handleConfigChange} />
+						<div class="space-y-6">
+							<!-- Auto tool selection toggle -->
+							<div class="item-center flex items-start space-x-3 rounded-sm bg-muted p-3">
+								<Checkbox
+									id="autoToolSelection"
+									checked={!!localConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION]}
+									onCheckedChange={(checked) =>
+										handleConfigChange(SETTINGS_KEYS.AUTO_TOOL_SELECTION, checked)}
+								/>
+								<div class="space-y-1">
+									<label
+										for="autoToolSelection"
+										class="flex cursor-pointer items-center gap-1.5 pb-0.5 text-sm leading-none font-medium"
+									>
+										Auto tool selection
+									</label>
+									<p class="text-xs text-muted-foreground">
+										The model will automatically select from the tools you have enabled below.
+										Enable at least one tool to allow auto-selection to work.
+									</p>
+								</div>
+							</div>
+
+							<BuiltinToolsSection
+								{localConfig}
+								onConfigChange={handleConfigChange}
+								disabledTools={!!localConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION]}
+							/>
+						</div>
 					{:else}
 						<div class="space-y-6">
 							{#if disabledFields.size > 0 && !dismissedOpenAiAlert}

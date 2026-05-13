@@ -67,6 +67,18 @@ export class AgenticToolRegistry {
 		return new AgenticToolRegistry(builtins);
 	}
 
+	/** Get all builtin tool definitions regardless of settings (for auto tool selection candidates). */
+	static getAllBuiltinTools(): OpenAIToolDefinition[] {
+		const tools: OpenAIToolDefinition[] = [];
+		for (const toolDef of Object.values(SETTING_KEY_TO_TOOL)) {
+			tools.push(toolDef);
+		}
+		for (const toolDefs of Object.values(SETTING_KEY_TO_TOOL_GROUP)) {
+			tools.push(...toolDefs);
+		}
+		return tools;
+	}
+
 	/** All active builtin definitions for this session. */
 	getBuiltinTools(): OpenAIToolDefinition[] {
 		return this._builtinTools;

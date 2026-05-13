@@ -39,6 +39,13 @@ export function buildConversationTitleUserPrompt(transcript: string): string {
 	return `Summarize the following conversation into a concise title (max 10 words, English only):\n\n${transcript}`;
 }
 
+export const AUTO_TOOL_SELECTION_SYSTEM_PROMPT = `Select the minimal set of relevant tools from the provided list.
+Return ONLY:
+{"selected_tools":["tool1","tool2"]}
+If none are needed:
+{"selected_tools":[]}
+Use only listed tools. Be conservative.`;
+
 export const TOOL_OUTPUT_SUMMARIZER_PROMPT = `You are an expert tool output summarizer. Your task is to create a concise but comprehensive summary of a tool execution result.
 
 The summary should:

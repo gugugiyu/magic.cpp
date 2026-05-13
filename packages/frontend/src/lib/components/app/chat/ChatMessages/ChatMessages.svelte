@@ -2,11 +2,14 @@
 	import { fadeInView } from '$lib/actions/fade-in-view.svelte';
 	import { ChatMessage } from '$lib/components/app';
 	import CompactionSummaryMessage from './CompactionSummaryMessage.svelte';
+	import AutoToolSelectionMessage from './AutoToolSelectionMessage.svelte';
 	import { setChatActionsContext } from '$lib/contexts';
 	import { MessageRole, AttachmentType } from '$lib/enums';
 	import { chatStore } from '$lib/stores/chat.svelte';
-	import { conversationsStore } from '$lib/stores/conversations.svelte';
+	import { conversationsStore, activeConversation } from '$lib/stores/conversations.svelte';
 	import { config } from '$lib/stores/settings.svelte';
+	import { agenticStore } from '$lib/stores/agentic.svelte';
+	import { SETTINGS_KEYS } from '$lib/constants';
 	import { motionStore } from '$lib/stores/motion.svelte';
 	import { fly } from 'svelte/transition';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -241,6 +244,33 @@
 		);
 		return extra ? (extra as { tokensSaved: number }).tokensSaved : null;
 	}
+
+	/**
+	 * Auto tool selection state for the current conversation.
+	 */
+	let autoToolSelectionEnabled = $derived(
+		Boolean(currentConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION])
+	);
+	let convId = $derived(activeConversation()?.id ?? null);
+	let autoToolState = $derived(
+		convId !== null
+			? {
+					isSelecting: agenticStore.isAutoSelectingTools(convId),
+					selectedTools: agenticStore.getAutoSelectedTools(convId),
+					error: agenticStore.getAutoToolSelectionError(convId)
+				}
+			: undefined
+	);
+	let showAutoToolSelection = $derived(
+		autoToolSelectionEnabled &&
+			convId !== null &&
+			autoToolState !== undefined &&
+			(autoToolState.isSelecting ||
+				autoToolState.selectedTools.length > 0 ||
+				autoToolState.error !== null)
+	);
+
+	$inspect(autoToolState);
 </script>
 
 <div
@@ -256,6 +286,13 @@
 				<CompactionSummaryMessage content={message.content} tokensSaved={compactionTokens} />
 			</div>
 		{:else if message.role === MessageRole.ASSISTANT}
+			{#if isLastAssistantMessage && showAutoToolSelection && autoToolState}
+				<AutoToolSelectionMessage
+					isSelecting={autoToolState.isSelecting}
+					selectedTools={autoToolState.selectedTools}
+					error={autoToolState.error}
+				/>
+			{/if}
 			<div in:fly={motionStore.fly()} use:fadeInView>
 				<ChatMessage
 					class="mx-auto w-full max-w-[48rem]"

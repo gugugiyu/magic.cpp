@@ -977,6 +977,7 @@ class ChatStore {
 		}
 
 		const agenticConfig = agenticStore.getConfig(currentConfig, perChatOverrides);
+
 		if (agenticConfig.enabled) {
 			const agenticResult = await agenticStore.runAgenticFlow({
 				conversationId: convId,
@@ -1613,6 +1614,8 @@ class ChatStore {
 					activeConv.id,
 					newContent.trim()
 				);
+				// Clear cached auto tool selection when first user message is edited
+				agenticStore.clearAutoToolSelection(activeConv.id);
 			}
 
 			conversationsStore.updateConversationTimestamp();
@@ -1682,11 +1685,14 @@ class ChatStore {
 			}
 
 			conversationsStore.updateConversationTimestamp();
-			if (isFirstUserMessage && newContent.trim())
+			if (isFirstUserMessage && newContent.trim()) {
 				await conversationsStore.updateConversationTitleWithConfirmation(
 					activeConv.id,
 					generateConversationTitle(newContent, Boolean(config().titleGenerationUseFirstLine))
 				);
+				// Clear cached auto tool selection when first user message is edited
+				agenticStore.clearAutoToolSelection(activeConv.id);
+			}
 			await conversationsStore.refreshActiveMessages();
 			if (msg.role === MessageRole.USER)
 				await this.generateResponseForMessage(messageIdForResponse);

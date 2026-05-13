@@ -6,6 +6,7 @@ import {
 	MATH_SCOPE
 } from '$lib/enums/builtin-tools';
 import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+import { modelsStore } from '$lib/stores/models.svelte';
 import { runCommandSessionStore } from '$lib/stores/run-command-session.svelte';
 import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
 import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
@@ -14,14 +15,87 @@ import { skillsStore } from '$lib/stores/skills.svelte';
 import { todoStore } from '$lib/stores/todos.svelte';
 import { DatabaseService } from '$lib/services/database.service';
 import { createLinkedController } from '$lib/utils';
-import { SUBAGENT_DEFAULT_PROMPT } from '@shared/constants/prompts-and-tools';
+import {
+	SUBAGENT_DEFAULT_PROMPT,
+	AUTO_TOOL_SELECTION_SYSTEM_PROMPT
+} from '@shared/constants/prompts-and-tools';
 import { AttachmentType, MessageRole, MessageType } from '$lib/enums';
 import type { OpenAIToolDefinition } from '$lib/types';
 import type { DatabaseMessageExtra } from '$lib/types/database';
 import type { ApiChatMessageData } from '$lib/types/api';
 import { normalizeCalculatorExpression } from '$lib/utils/formatters';
+import { stripMarkdownFences, repairJsonObject } from '$lib/utils/json-repair';
+
+interface ToolSelectionResponse {
+	selected_tools: string[];
+}
 
 export class AgenticBuiltinToolExecutor {
+	/**
+	 * Ask the model to select tools based on the user's first message.
+	 * Uses a single non-streaming chat completion with structured JSON output.
+	 */
+	static async autoSelectTools(
+		userMessage: string,
+		allTools: OpenAIToolDefinition[],
+		signal?: AbortSignal
+	): Promise<string[] | null> {
+		try {
+			const baseUrl = serverEndpointStore.isDefault() ? '' : serverEndpointStore.getBaseUrl();
+			const url = baseUrl ? `${baseUrl}/v1/chat/completions` : '/v1/chat/completions';
+
+			const modelName = modelsStore.selectedModelName || modelsStore.models[0]?.model || '';
+
+			const requestBody: Record<string, unknown> = {
+				model: modelName,
+				messages: [
+					{ role: 'system', content: AUTO_TOOL_SELECTION_SYSTEM_PROMPT },
+					{
+						role: 'user',
+						content: `Available tools:\n${JSON.stringify(
+							allTools.map((t) => ({ name: t.function.name, description: t.function.description })),
+							null,
+							2
+						)}\n\nUser request: ${userMessage}`
+					}
+				],
+				stream: false,
+				response_format: { type: 'json_object' }
+			};
+
+			const response = await fetch(url, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(requestBody),
+				signal
+			});
+
+			if (!response.ok) {
+				return null;
+			}
+
+			const data = await response.json();
+			const content = data.choices?.[0]?.message?.content;
+
+			if (!content) {
+				return null;
+			}
+
+			const cleaned = repairJsonObject(stripMarkdownFences(content));
+			const parsed = JSON.parse(cleaned) as ToolSelectionResponse;
+
+			if (!Array.isArray(parsed.selected_tools)) {
+				return null;
+			}
+
+			const availableNames = new Set(allTools.map((t) => t.function.name));
+			const validTools = parsed.selected_tools.filter((name) => availableNames.has(name));
+
+			return validTools;
+		} catch {
+			return null;
+		}
+	}
 	static async executeBuiltinTool(
 		name: string,
 		args: string,

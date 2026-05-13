@@ -92,6 +92,7 @@ export const SETTING_CONFIG_DEFAULT: Record<string, string | number | boolean | 
 	builtinToolRunCommand: false,
 	builtinToolTodoList: false,
 	builtinToolFolderTools: false,
+	autoToolSelection: false,
 	// experimental features
 	pyInterpreterEnabled: false,
 	enableContinueGeneration: false,
@@ -219,6 +220,8 @@ export const SETTING_CONFIG_INFO: Record<string, string> = {
 		'Enable todo list tools (create_todo, mark_todo) that let the model create and mark tasks for the current conversation.',
 	builtinToolFolderTools:
 		'Enable folder tools (get_conversation, read_conversation, list_folders, get_folders) that let the model query conversations and folders.',
+	autoToolSelection:
+		'When enabled, the model automatically selects the most relevant tools for each conversation based on your first message. Manual tool toggles are disabled while this is active.',
 	pyInterpreterEnabled:
 		'Enable Python interpreter using Pyodide. Allows running Python code in markdown code blocks.',
 	enableContinueGeneration:

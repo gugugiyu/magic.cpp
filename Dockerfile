@@ -21,7 +21,7 @@ RUN bun run --filter webui build
 
 # 5. Build Backend
 WORKDIR /app/packages/backend
-RUN bun build src/index.ts --outdir dist --target=bun --bundle --minify
+RUN bun build src/index.ts --outdir dist --target=bun --bundle
 
 # ---- Stage 2: Runtime ----
 FROM oven/bun:distroless

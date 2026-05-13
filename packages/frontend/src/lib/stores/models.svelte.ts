@@ -4,6 +4,7 @@ import { ServerModelStatus, ModelModality } from '$lib/enums';
 import { ModelsService } from '$lib/services/models.service';
 import { PropsService } from '$lib/services/props.service';
 import { serverStore } from '$lib/stores/server.svelte';
+import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
 import { TTLCache } from '$lib/utils';
 import {
 	MODEL_PROPS_CACHE_TTL_MS,
@@ -158,9 +159,10 @@ class ModelsStore {
 	 */
 	modelSupportsVision(modelId: string): boolean {
 		const modalities = this.getModelModalities(modelId);
-		const result = modalities?.vision ?? false;
+		const serverDetected = modalities?.vision ?? false;
+		const result = modelCapabilityStore.isVisionEnabled(modelId, serverDetected);
 		console.debug(
-			`[modelsStore] modelSupportsVision("${modelId}") → ${result} (modalities=${JSON.stringify(modalities)})`
+			`[modelsStore] modelSupportsVision("${modelId}") → ${result} (server=${serverDetected})`
 		);
 		return result;
 	}
@@ -169,7 +171,9 @@ class ModelsStore {
 	 * Check if a model supports audio modality
 	 */
 	modelSupportsAudio(modelId: string): boolean {
-		return this.getModelModalities(modelId)?.audio ?? false;
+		const modalities = this.getModelModalities(modelId);
+		const serverDetected = modalities?.audio ?? false;
+		return modelCapabilityStore.isAudioEnabled(modelId, serverDetected);
 	}
 
 	/**

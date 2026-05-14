@@ -320,6 +320,11 @@ class ModelsStore {
 
 			this.models = models;
 
+			// Auto-select first model in MODEL mode if no explicit selection yet
+			if (serverStore.isModelMode && this.models.length > 0 && !this.selectedModelId) {
+				this.selectModelById(this.models[0].id);
+			}
+
 			// WORKAROUND: In MODEL mode, /props returns modalities for the single model,
 			// but /v1/models doesn't include modalities. We bridge this gap here.
 			const serverProps = serverStore.props;

@@ -78,6 +78,9 @@ export const SETTINGS_KEYS = {
 	FILTER_RAW_MODE: 'filterRawMode',
 	FILTER_LANGUAGE_PINNER: 'filterLanguagePinner',
 	FILTER_NORMALIZE_MARKDOWN: 'filterNormalizeMarkdown',
+	// Non-UI
+	SHOW_SYSTEM_MESSAGE: 'showSystemMessage',
+	MCP_SERVERS: 'mcpServers',
 	// Developer
 	DISABLE_REASONING_PARSING: 'disableReasoningParsing',
 	EXCLUDE_REASONING_FROM_CONTEXT: 'excludeReasoningFromContext',

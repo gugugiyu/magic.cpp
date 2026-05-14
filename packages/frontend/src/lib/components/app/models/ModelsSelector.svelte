@@ -203,6 +203,11 @@
 
 	function getDisplayOption(): ModelOption | undefined {
 		if (!isRouter) {
+			if (selectedModelName()) {
+				const selected = options.find((opt) => opt.model === selectedModelName());
+				if (selected) return selected;
+			}
+
 			const displayModel = serverModel || options[0]?.model;
 			if (displayModel) {
 				return {

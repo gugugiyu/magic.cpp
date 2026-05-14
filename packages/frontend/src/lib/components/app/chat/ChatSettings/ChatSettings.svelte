@@ -1,25 +1,10 @@
 <script lang="ts">
-	import {
-		Settings,
-		Funnel,
-		AlertTriangle,
-		Code,
-		Monitor,
-		ChevronLeft,
-		ChevronRight,
-		Database,
-		Plug,
-		ListFilter,
-		Hammer,
-		Info,
-		X
-	} from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, Info, X } from '@lucide/svelte';
 	import {
 		ChatSettingsFooter,
 		ChatSettingsImportExportTab,
 		ChatSettingsConnectionTab,
 		ChatSettingsFields,
-		McpLogo,
 		McpServersSettings,
 		BuiltinToolsSection,
 		SettingsSectionDivider
@@ -32,17 +17,14 @@
 		SETTINGS_SECTION_TITLES,
 		SETTINGS_SECTION_SLUGS,
 		SETTINGS_SECTION_TITLE_TO_SLUG,
-		type SettingsSectionTitle,
 		NUMERIC_FIELDS,
 		POSITIVE_INTEGER_FIELDS,
-		SETTINGS_COLOR_MODES_CONFIG,
-		SETTINGS_ANIMATION_SPEED_CONFIG,
 		SETTINGS_KEYS,
 		OPENAI_SUPPORTED_KEYS
 	} from '$lib/constants';
+	import { SETTINGS_CHAT_SECTIONS } from '$lib/constants/settings/settings-registry';
 	import { applyTheme } from '$lib/utils/theme';
 	import { SettingsFieldType } from '$lib/enums/settings';
-	import type { Component } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { useUnsavedChanges } from '$lib/hooks/use-unsaved-changes.svelte';
@@ -53,6 +35,7 @@
 	import { presetsStore } from '$lib/stores/presets.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte';
+	import type { SettingsSectionTitle } from '$lib/types';
 
 	const SCROLL_CENTER_DELAY_MS = 50;
 	const SCROLL_UPDATE_DELAY_MS = 100;
@@ -61,17 +44,17 @@
 		const model = selectedModelOption();
 		if (model?.upstreamType !== 'openai') return new Set<string>();
 		const disabled = new SvelteSet<string>();
-		const samplingSection = settingSections.find(
+		const samplingSection = SETTINGS_CHAT_SECTIONS.find(
 			(s) => s.title === SETTINGS_SECTION_TITLES.SAMPLING
 		);
-		const penaltiesSection = settingSections.find(
+		const penaltiesSection = SETTINGS_CHAT_SECTIONS.find(
 			(s) => s.title === SETTINGS_SECTION_TITLES.PENALTIES
 		);
 		for (const field of samplingSection?.fields ?? []) {
-			if (!OPENAI_SUPPORTED_KEYS.has(field.key)) disabled.add(field.key);
+			if (!(OPENAI_SUPPORTED_KEYS as Set<string>).has(field.key)) disabled.add(field.key);
 		}
 		for (const field of penaltiesSection?.fields ?? []) {
-			if (!OPENAI_SUPPORTED_KEYS.has(field.key)) disabled.add(field.key);
+			if (!(OPENAI_SUPPORTED_KEYS as Set<string>).has(field.key)) disabled.add(field.key);
 		}
 		return disabled;
 	});
@@ -84,359 +67,13 @@
 		dismissedOpenAiAlert = false;
 	});
 
-	const settingSections: Array<{
-		fields: SettingsFieldConfig[];
-		icon: Component;
-		title: SettingsSectionTitle;
-	}> = [
-		{
-			title: SETTINGS_SECTION_TITLES.GENERAL,
-			icon: Settings,
-			fields: [
-				{
-					key: SETTINGS_KEYS.THEME,
-					label: 'Theme',
-					type: SettingsFieldType.SELECT,
-					options: SETTINGS_COLOR_MODES_CONFIG
-				},
-				// API Key removed - backend handles API key centrally
-				{
-					key: SETTINGS_KEYS.SYSTEM_MESSAGE,
-					label: 'System Message',
-					type: SettingsFieldType.TEXTAREA
-				},
-				{
-					key: SETTINGS_KEYS.PASTE_LONG_TEXT_TO_FILE_LEN,
-					label: 'Paste long text to file length',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.COPY_TEXT_ATTACHMENTS_AS_PLAIN_TEXT,
-					label: 'Copy text attachments as plain text',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.ENABLE_CONTINUE_GENERATION,
-					label: 'Enable "Continue" button',
-					type: SettingsFieldType.CHECKBOX,
-					isExperimental: true
-				},
-				{
-					key: SETTINGS_KEYS.PDF_AS_IMAGE,
-					label: 'Parse PDF as image',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.ASK_FOR_TITLE_CONFIRMATION,
-					label: 'Ask for confirmation before changing conversation title',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.TITLE_GENERATION_USE_FIRST_LINE,
-					label: 'Use first non-empty line for conversation title',
-					type: SettingsFieldType.CHECKBOX
-				}
-			]
-		},
-		{
-			title: SETTINGS_SECTION_TITLES.DISPLAY,
-			icon: Monitor,
-			fields: [
-				{
-					key: SETTINGS_KEYS.ANIMATION_SPEED,
-					label: 'Animation speed',
-					type: SettingsFieldType.SELECT,
-					options: SETTINGS_ANIMATION_SPEED_CONFIG
-				},
-				{
-					key: SETTINGS_KEYS.SHOW_MESSAGE_STATS,
-					label: 'Show message generation statistics',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.TOKEN_COUNTER,
-					label: 'Enable token counter',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.SHOW_THOUGHT_IN_PROGRESS,
-					label: 'Show thought in progress',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.KEEP_STATS_VISIBLE,
-					label: 'Keep stats visible after generation',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.AUTO_MIC_ON_EMPTY,
-					label: 'Show microphone on empty input',
-					type: SettingsFieldType.CHECKBOX,
-					isExperimental: true
-				},
-				{
-					key: SETTINGS_KEYS.RENDER_USER_CONTENT_AS_MARKDOWN,
-					label: 'Render user content as Markdown',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.FULL_HEIGHT_CODE_BLOCKS,
-					label: 'Use full height code blocks',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.DISABLE_AUTO_SCROLL,
-					label: 'Disable automatic scroll',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.ALWAYS_SHOW_SIDEBAR_ON_DESKTOP,
-					label: 'Always show sidebar on desktop',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.AUTO_SHOW_SIDEBAR_ON_NEW_CHAT,
-					label: 'Auto-show sidebar on new chat',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.SHOW_RAW_MODEL_NAMES,
-					label: 'Show raw model names',
-					type: SettingsFieldType.CHECKBOX
-				}
-			]
-		},
-		{
-			title: SETTINGS_SECTION_TITLES.SAMPLING,
-			icon: Funnel,
-			fields: [
-				{
-					key: SETTINGS_KEYS.TEMPERATURE,
-					label: 'Temperature',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.DYNATEMP_RANGE,
-					label: 'Dynamic temperature range',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.DYNATEMP_EXPONENT,
-					label: 'Dynamic temperature exponent',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.TOP_K,
-					label: 'Top K',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.TOP_P,
-					label: 'Top P',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.MIN_P,
-					label: 'Min P',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.XTC_PROBABILITY,
-					label: 'XTC probability',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.XTC_THRESHOLD,
-					label: 'XTC threshold',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.TYP_P,
-					label: 'Typical P',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.MAX_TOKENS,
-					label: 'Max tokens',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.SAMPLERS,
-					label: 'Samplers',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.BACKEND_SAMPLING,
-					label: 'Backend sampling',
-					type: SettingsFieldType.CHECKBOX
-				}
-			]
-		},
-		{
-			title: SETTINGS_SECTION_TITLES.PENALTIES,
-			icon: AlertTriangle,
-			fields: [
-				{
-					key: SETTINGS_KEYS.REPEAT_LAST_N,
-					label: 'Repeat last N',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.REPEAT_PENALTY,
-					label: 'Repeat penalty',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.PRESENCE_PENALTY,
-					label: 'Presence penalty',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.FREQUENCY_PENALTY,
-					label: 'Frequency penalty',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.DRY_MULTIPLIER,
-					label: 'DRY multiplier',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.DRY_BASE,
-					label: 'DRY base',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.DRY_ALLOWED_LENGTH,
-					label: 'DRY allowed length',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.DRY_PENALTY_LAST_N,
-					label: 'DRY penalty last N',
-					type: SettingsFieldType.INPUT
-				}
-			]
-		},
-		{
-			title: SETTINGS_SECTION_TITLES.IMPORT_EXPORT,
-			icon: Database,
-			fields: []
-		},
-		{
-			title: SETTINGS_SECTION_TITLES.CONNECTION,
-			icon: Plug,
-			fields: []
-		},
-		{
-			title: SETTINGS_SECTION_TITLES.MCP,
-			icon: McpLogo,
-			fields: [
-				{
-					key: SETTINGS_KEYS.AGENTIC_MAX_TURNS,
-					label: 'Agentic loop max turns',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.ALWAYS_SHOW_AGENTIC_TURNS,
-					label: 'Always show agentic turns in conversation',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.AGENTIC_MAX_TOOL_PREVIEW_LINES,
-					label: 'Max lines per tool preview',
-					type: SettingsFieldType.INPUT
-				},
-				{
-					key: SETTINGS_KEYS.SHOW_TOOL_CALL_IN_PROGRESS,
-					label: 'Show tool call in progress',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.MCP_SUMMARIZE_OUTPUTS,
-					label: 'Auto-summarize long tool outputs',
-					type: SettingsFieldType.CHECKBOX
-				}
-			]
-		},
-		{
-			title: SETTINGS_SECTION_TITLES.TOOLS,
-			icon: Hammer,
-			fields: []
-		},
-		{
-			title: SETTINGS_SECTION_TITLES.FILTERS,
-			icon: ListFilter,
-			fields: [
-				{
-					key: SETTINGS_KEYS.FILTER_NORMALIZE_MARKDOWN,
-					label: 'Markdown normalizer',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.FILTER_EMOJI_REMOVAL,
-					label: 'Emoji removal',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.FILTER_CODEBLOCK_ONLY,
-					label: 'Code block only',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.FILTER_LANGUAGE_PINNER,
-					label: 'Language pinner',
-					type: SettingsFieldType.CHECKBOX
-				}
-			]
-		},
-		{
-			title: SETTINGS_SECTION_TITLES.DEVELOPER,
-			icon: Code,
-			fields: [
-				{
-					key: SETTINGS_KEYS.DISABLE_REASONING_PARSING,
-					label: 'Disable reasoning content parsing',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.EXCLUDE_REASONING_FROM_CONTEXT,
-					label: 'Exclude reasoning from context',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.SHOW_RAW_OUTPUT_SWITCH,
-					label: 'Enable raw output toggle',
-					type: SettingsFieldType.CHECKBOX
-				},
-				{
-					key: SETTINGS_KEYS.CUSTOM,
-					label: 'Custom JSON',
-					type: SettingsFieldType.TEXTAREA
-				}
-			]
-		}
-		// TODO: Experimental features section will be implemented after initial release
-		// This includes Python interpreter (Pyodide integration) and other experimental features
-		// {
-		// 	title: 'Experimental',
-		// 	icon: Beaker,
-		// 	fields: [
-		// 		{
-		// 			key: 'pyInterpreterEnabled',
-		// 			label: 'Enable Python interpreter',
-		// 			type: 'checkbox'
-		// 		}
-		// 	]
-		// }
-	];
-
 	let activeSection = $derived.by<SettingsSectionTitle>(() => {
 		const sectionParam = page.params.section?.toLowerCase() ?? '';
 		return SETTINGS_SECTION_SLUGS[sectionParam] ?? SETTINGS_SECTION_TITLES.GENERAL;
 	});
 	let currentSection = $derived(
-		settingSections.find((section) => section.title === activeSection) || settingSections[0]
+		SETTINGS_CHAT_SECTIONS.find((section) => section.title === activeSection) ||
+			SETTINGS_CHAT_SECTIONS[0]
 	);
 	let localConfig: SettingsConfigType = $state({ ...config() });
 
@@ -555,13 +192,15 @@
 
 		setTimeout(scroll.update, SCROLL_UPDATE_DELAY_MS);
 	}
+
+	console.log(SETTINGS_CHAT_SECTIONS);
 </script>
 
 <div class="flex h-full flex-col overflow-hidden md:flex-row">
 	<!-- Desktop Sidebar -->
 	<div class="hidden w-64 border-r border-border/30 p-6 md:block">
 		<nav class="space-y-1 py-2">
-			{#each settingSections as section (section.title)}
+			{#each SETTINGS_CHAT_SECTIONS as section (section.title)}
 				<button
 					aria-current={activeSection === section.title ? 'page' : undefined}
 					class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors transition-transform duration-75 hover:bg-accent active:scale-[0.98] {activeSection ===
@@ -599,7 +238,7 @@
 					onscroll={scroll.update}
 				>
 					<div class="flex min-w-max gap-2">
-						{#each settingSections as section (section.title)}
+						{#each SETTINGS_CHAT_SECTIONS as section (section.title)}
 							<button
 								aria-current={activeSection === section.title ? 'page' : undefined}
 								class="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition-colors first:ml-4 last:mr-4 hover:bg-accent {activeSection ===
@@ -654,7 +293,7 @@
 					{:else if currentSection.title === SETTINGS_SECTION_TITLES.MCP}
 						<div class="space-y-6">
 							<ChatSettingsFields
-								fields={currentSection.fields}
+								fields={currentSection.fields ?? []}
 								{localConfig}
 								{disabledFields}
 								onConfigChange={handleConfigChange}
@@ -750,7 +389,7 @@
 								</div>
 							{/if}
 							<ChatSettingsFields
-								fields={currentSection.fields}
+								fields={currentSection.fields ?? []}
 								{localConfig}
 								{disabledFields}
 								onConfigChange={handleConfigChange}

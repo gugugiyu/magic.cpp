@@ -86,6 +86,8 @@
 	$effect(() => {
 		if (conversationModel) {
 			modelsStore.selectModelByName(conversationModel);
+		} else if (!isRouter && !modelsStore.selectedModelId && modelOptions().length > 0) {
+			modelsStore.selectModelById(modelOptions()[0].id);
 		} else if (isRouter && !modelsStore.selectedModelId && modelsStore.loadedModelIds.length > 0) {
 			// auto-select the first loaded model only when nothing is selected yet
 			const first = modelOptions().find((m) => modelsStore.loadedModelIds.includes(m.model));

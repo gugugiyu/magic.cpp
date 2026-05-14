@@ -26,6 +26,7 @@ import { todoStore } from '$lib/stores/todos.svelte';
 import { config } from '$lib/stores/settings.svelte';
 import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
 import { selectedModelName } from '$lib/stores/models.svelte';
+import { TITLE_GENERATION } from '$lib/constants';
 import { summarizeConversationTitle } from '$lib/api/conversations.api';
 import {
 	createFolder,
@@ -566,11 +567,16 @@ class ConversationsStore {
 			}
 
 			let title = await summarizeConversationTitle(model, transcript);
+			title = title
+				.replace(TITLE_GENERATION.PREFIX_PATTERN, '')
+				.replace(TITLE_GENERATION.QUOTE_PATTERN, '');
 			title = truncateToWords(title, 10);
 
-			if (title) {
+			if (title && title.length >= TITLE_GENERATION.MIN_LENGTH) {
 				await this.updateConversationName(convId, title);
 				toast.success('Conversation renamed');
+			} else {
+				await this.updateConversationName(convId, TITLE_GENERATION.FALLBACK);
 			}
 		} catch (error) {
 			console.error('Failed to summarize conversation:', error);

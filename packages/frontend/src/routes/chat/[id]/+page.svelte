@@ -8,7 +8,7 @@
 		DialogMcpSummarize,
 		DialogSubagent
 	} from '$lib/components/app';
-	import { subagentDialogStore } from '$lib/stores/subagent-dialog.svelte';
+	import { subagentDialogStore } from '$lib/stores/subagent';
 	import { chatStore, isLoading } from '$lib/stores/chat.svelte';
 	import {
 		conversationsStore,

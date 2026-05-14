@@ -6,8 +6,7 @@
 	import * as Sidebar from '$lib/components/ui/sidebar';
 	import { useSidebar } from '$lib/components/ui/sidebar';
 	import { filesystemStore } from '$lib/stores/filesystem.svelte.js';
-	import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
-	import { subagentDialogStore } from '$lib/stores/subagent-dialog.svelte';
+	import { subagentConfigStore, subagentDialogStore } from '$lib/stores/subagent';
 	import { config } from '$lib/stores/settings.svelte';
 	import { activeConversation } from '$lib/stores/conversations.svelte';
 	import { poolStatusStore } from '$lib/stores/pool-status.svelte';

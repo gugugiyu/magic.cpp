@@ -5,7 +5,7 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { DatabaseService } from '$lib/services/database.service';
-	import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
+	import { subagentSessionStore } from '$lib/stores/subagent';
 	import { MarkdownContent, SyntaxHighlightedCode } from '$lib/components/app';
 	import { FileTypeText, MessageRole } from '$lib/enums';
 	import { formatJsonPretty } from '$lib/utils';
@@ -37,7 +37,7 @@
 	let messages = $state<DatabaseMessage[]>([]);
 	let isLoadingMessages = $state(false);
 	let messagesLoadError = $state<string | null>(null);
-	let selectedSessionId = $state<string | undefined>(initialSessionId);
+	let selectedSessionId = $derived(initialSessionId);
 
 	// Live session from store (for active subagents)
 	let liveSession = $derived(

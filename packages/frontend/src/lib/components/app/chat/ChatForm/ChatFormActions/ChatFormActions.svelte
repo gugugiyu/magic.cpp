@@ -31,7 +31,7 @@
 	} from '$lib/stores/conversations.svelte';
 	import { todoStore } from '$lib/stores/todos.svelte';
 	import { IsMobile } from '$lib/hooks/is-mobile.svelte';
-	import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
+	import { subagentConfigStore } from '$lib/stores/subagent';
 	import { ListChecks } from '@lucide/svelte';
 	import TokenCounter from '../TokenCounter.svelte';
 	import TokenPocket from '../TokenPocket.svelte';

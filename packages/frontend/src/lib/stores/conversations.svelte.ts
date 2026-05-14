@@ -24,7 +24,7 @@ import { toast } from 'svelte-sonner';
 import { DatabaseService } from '$lib/services/database.service';
 import { todoStore } from '$lib/stores/todos.svelte';
 import { config } from '$lib/stores/settings.svelte';
-import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
+import { subagentSessionStore } from '$lib/stores/subagent';
 import { selectedModelName } from '$lib/stores/models.svelte';
 import { TITLE_GENERATION } from '$lib/constants';
 import { summarizeConversationTitle } from '$lib/api/conversations.api';

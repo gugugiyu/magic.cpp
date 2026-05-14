@@ -15,7 +15,7 @@ import {
 	TOOL_READ_TODO
 } from '@shared/constants/prompts-and-tools';
 import { BUILTIN_TOOL_EXECUTION_TARGET, BUILTIN_TOOL_NAMES } from '$lib/enums/builtin-tools';
-import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
+import { subagentConfigStore } from '$lib/stores/subagent';
 import type { SettingsConfigType } from '$lib/types';
 import type { OpenAIToolDefinition } from '$lib/types';
 

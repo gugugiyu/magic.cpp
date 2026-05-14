@@ -8,8 +8,7 @@ import {
 import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
 import { modelsStore } from '$lib/stores/models.svelte';
 import { runCommandSessionStore } from '$lib/stores/run-command-session.svelte';
-import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
-import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
+import { subagentConfigStore, subagentSessionStore } from '$lib/stores/subagent';
 import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
 import { skillsStore } from '$lib/stores/skills.svelte';
 import { todoStore } from '$lib/stores/todos.svelte';

@@ -16,7 +16,7 @@
 		Loader2
 	} from '@lucide/svelte';
 	import { config } from '$lib/stores/settings.svelte';
-	import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
+	import { subagentConfigStore } from '$lib/stores/subagent';
 	import { goto } from '$app/navigation';
 	import { untrack } from 'svelte';
 

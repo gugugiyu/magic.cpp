@@ -16,7 +16,7 @@
  * truncated with a "[trimmed output, X lines left]" suffix, no modal shown.
  */
 
-import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
+import { subagentConfigStore } from '$lib/stores/subagent';
 import { TOOL_OUTPUT_SUMMARIZER_PROMPT } from '@shared/constants/prompts-and-tools';
 import { toast } from 'svelte-sonner';
 

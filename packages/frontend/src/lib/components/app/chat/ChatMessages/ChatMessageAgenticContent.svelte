@@ -25,8 +25,7 @@
 		FolderOpen,
 		Terminal
 	} from '@lucide/svelte';
-	import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
-	import { subagentDialogStore } from '$lib/stores/subagent-dialog.svelte';
+	import { subagentSessionStore, subagentDialogStore } from '$lib/stores/subagent';
 	import { cn } from '$lib/components/ui/utils';
 	import { AgenticSectionType, AttachmentType, FileTypeText } from '$lib/enums';
 	import { formatJsonPretty, applyResponseFilters, copyToClipboard } from '$lib/utils';

@@ -18,7 +18,7 @@
 		serverLoading,
 		serverRetryAttempt
 	} from '$lib/stores/server.svelte';
-	import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
+	import { subagentConfigStore } from '$lib/stores/subagent';
 	import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
 	import { toast } from 'svelte-sonner';
 	import { slide } from 'svelte/transition';

@@ -67,7 +67,11 @@ export class AgenticToolRegistry {
 		return new AgenticToolRegistry(builtins);
 	}
 
-	/** Get all builtin tool definitions regardless of settings (for auto tool selection candidates). */
+	/**
+	 * Get all builtin tool definitions regardless of settings (for auto tool selection candidates).
+	 * NOTE: refresh_tool_list is intentionally excluded — it is dynamically injected only when
+	 * auto-select mode is active and should never appear in the selection pool.
+	 */
 	static getAllBuiltinTools(): OpenAIToolDefinition[] {
 		const tools: OpenAIToolDefinition[] = [];
 		for (const toolDef of Object.values(SETTING_KEY_TO_TOOL)) {
@@ -137,23 +141,24 @@ export class AgenticToolRegistry {
 	/**
 	 * Tools the subagent is allowed to see.
 	 *
-	 * Mirrors the main model's palette with three explicit exclusions:
-	 * - call_subagent  → prevent infinite recursive spawning
-	 * - read_skill     → prevent skill context from ballooning the subagent prompt
-	 * - list_skill     → prevent skill context from ballooning the subagent prompt
+	 * Mirrors the main model's palette with explicit exclusions:
+	 * - call_subagent        → prevent infinite recursive spawning
+	 * - read_skill           → prevent skill context from ballooning the subagent prompt
+	 * - list_skill           → prevent skill context from ballooning the subagent prompt
+	 * - refresh_tool_list    → only the main agent manages tool selection
 	 *
 	 * Everything else — frontend builtins, backend builtins, and MCP tools —
 	 * remains available to the subagent.
 	 */
 	getSubagentTools(allTools?: OpenAIToolDefinition[]): OpenAIToolDefinition[] {
-		// NO recursive subagent, skills and todo list access
 		const excluded = new Set([
 			'call_subagent',
 			'read_skill',
 			'list_skill',
 			'create_todo',
 			'read_todo',
-			'mark_todo'
+			'mark_todo',
+			'refresh_tool_list'
 		]);
 		return (allTools ?? []).filter((t) => {
 			const tName = t.function?.name;

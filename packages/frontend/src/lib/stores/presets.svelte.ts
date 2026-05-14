@@ -15,7 +15,6 @@ import { settingsStore } from '$lib/stores/settings.svelte';
 import { SETTINGS_KEYS, DEFAULT_PRESET_LOCALSTORAGE_KEY } from '$lib/constants';
 import { builtinToolFields } from '$lib/enums/builtin-tools';
 import { agenticStore } from '$lib/stores/agentic.svelte';
-import { activeConversation } from '$lib/stores/conversations.svelte';
 import type { PresetView, PresetInput } from '@shared/types/presets';
 
 const ACTIVE_PRESET_LOCALSTORAGE_KEY = 'activePresetId';
@@ -221,8 +220,7 @@ class PresetsStore {
 		};
 
 		// Skip tool updates when auto tool selection is active
-		const convId = activeConversation()?.id ?? null;
-		const autoSelectionActive = convId && agenticStore.hasAutoToolSelection(convId);
+		const autoSelectionActive = agenticStore.hasAutoToolSelection();
 
 		if (!autoSelectionActive) {
 			for (const tool of builtinToolFields) {

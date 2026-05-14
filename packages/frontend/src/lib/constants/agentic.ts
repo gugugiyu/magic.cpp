@@ -17,6 +17,12 @@ export const DEFAULT_AGENTIC_CONFIG: AgenticConfig = {
 } as const;
 
 /**
+ * Number of most recent user/assistant exchanges used for auto tool selection
+ * context (both initial selection and re-selection via refresh_tool_list).
+ */
+export const AUTO_TOOL_SELECTION_SLIDING_WINDOW = 5;
+
+/**
  * @deprecated Legacy marker tags - only used for migration of old stored messages.
  * New messages use structured fields (reasoningContent, toolCalls, toolCallId).
  */

@@ -6,7 +6,7 @@
 	import { setChatActionsContext } from '$lib/contexts';
 	import { MessageRole, AttachmentType } from '$lib/enums';
 	import { chatStore } from '$lib/stores/chat.svelte';
-	import { conversationsStore, activeConversation } from '$lib/stores/conversations.svelte';
+	import { conversationsStore } from '$lib/stores/conversations.svelte';
 	import { config } from '$lib/stores/settings.svelte';
 	import { agenticStore } from '$lib/stores/agentic.svelte';
 	import { SETTINGS_KEYS } from '$lib/constants';
@@ -246,31 +246,27 @@
 	}
 
 	/**
-	 * Auto tool selection state for the current conversation.
+	 * Auto tool selection state (global, shared across conversations).
 	 */
 	let autoToolSelectionEnabled = $derived(
 		Boolean(currentConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION])
 	);
-	let convId = $derived(activeConversation()?.id ?? null);
 	let autoToolState = $derived(
-		convId !== null
+		autoToolSelectionEnabled
 			? {
-					isSelecting: agenticStore.isAutoSelectingTools(convId),
-					selectedTools: agenticStore.getAutoSelectedTools(convId),
-					error: agenticStore.getAutoToolSelectionError(convId)
+					isSelecting: agenticStore.isAutoSelectingTools(),
+					selectedTools: agenticStore.getAutoSelectedTools(),
+					error: agenticStore.getAutoToolSelectionError()
 				}
 			: undefined
 	);
 	let showAutoToolSelection = $derived(
 		autoToolSelectionEnabled &&
-			convId !== null &&
 			autoToolState !== undefined &&
 			(autoToolState.isSelecting ||
 				autoToolState.selectedTools.length > 0 ||
 				autoToolState.error !== null)
 	);
-
-	$inspect(autoToolState);
 </script>
 
 <div

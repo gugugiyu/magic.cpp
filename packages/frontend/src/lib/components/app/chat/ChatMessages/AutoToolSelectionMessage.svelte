@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Search, Check, AlertCircle, Loader2 } from '@lucide/svelte';
-	import { builtinToolFields } from '$lib/enums/builtin-tools';
+	import { BUILTIN_TOOLS } from '@shared/constants/prompts-and-tools';
 
 	interface Props {
 		isSelecting: boolean;
@@ -11,31 +11,24 @@
 
 	let { isSelecting, selectedTools, error, class: className = '' }: Props = $props();
 
+	const toolLabels = new Map(
+		BUILTIN_TOOLS.map((t) => [
+			t.function.name,
+			t.function.name
+				.split('_')
+				.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+				.join(' ')
+		])
+	);
+
 	function getToolLabel(name: string): string {
-		const field = builtinToolFields.find((f) => {
-			const settingToTools: Record<string, string[]> = {
-				builtinToolCalculator: ['calculator'],
-				builtinToolTime: ['get_time'],
-				builtinToolLocation: ['get_location'],
-				builtinToolCallSubagent: ['call_subagent'],
-				builtinToolSkills: ['list_skill', 'read_skill'],
-				builtinToolSafeFileTools: ['read_file', 'list_directory', 'search_files'],
-				builtinToolMutatingFileTools: ['write_file', 'patch_file', 'delete_file', 'move_file'],
-				builtinToolRunCommand: ['run_command'],
-				builtinToolTodoList: ['create_todo', 'mark_todo', 'read_todo'],
-				builtinToolFolderTools: [
-					'get_conversation',
-					'read_conversation',
-					'list_folders',
-					'get_folders'
-				]
-			};
-			for (const [key, tools] of Object.entries(settingToTools)) {
-				if (key === f.key && tools.includes(name)) return true;
-			}
-			return false;
-		});
-		return field?.label ?? name;
+		return (
+			toolLabels.get(name) ??
+			name
+				.split('_')
+				.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+				.join(' ')
+		);
 	}
 </script>
 

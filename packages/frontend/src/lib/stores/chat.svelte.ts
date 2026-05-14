@@ -1615,7 +1615,7 @@ class ChatStore {
 					newContent.trim()
 				);
 				// Clear cached auto tool selection when first user message is edited
-				agenticStore.clearAutoToolSelection(activeConv.id);
+				agenticStore.clearAutoToolSelection();
 			}
 
 			conversationsStore.updateConversationTimestamp();
@@ -1691,7 +1691,7 @@ class ChatStore {
 					generateConversationTitle(newContent, Boolean(config().titleGenerationUseFirstLine))
 				);
 				// Clear cached auto tool selection when first user message is edited
-				agenticStore.clearAutoToolSelection(activeConv.id);
+				agenticStore.clearAutoToolSelection();
 			}
 			await conversationsStore.refreshActiveMessages();
 			if (msg.role === MessageRole.USER)

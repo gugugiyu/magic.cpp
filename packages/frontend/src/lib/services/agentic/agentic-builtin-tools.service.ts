@@ -96,6 +96,18 @@ export class AgenticBuiltinToolExecutor {
 			return null;
 		}
 	}
+	/**
+	 * Re-run auto tool selection with the given context and candidate tools.
+	 * Used by the refresh_tool_list built-in tool during an active agentic flow.
+	 */
+	static async executeRefreshToolList(
+		contextMessages: string,
+		allTools: OpenAIToolDefinition[],
+		signal?: AbortSignal
+	): Promise<string[] | null> {
+		return this.autoSelectTools(contextMessages, allTools, signal);
+	}
+
 	static async executeBuiltinTool(
 		name: string,
 		args: string,

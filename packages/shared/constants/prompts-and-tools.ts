@@ -462,6 +462,35 @@ export const TOOL_GET_FOLDERS: OpenAIToolDefinition = {
 	}
 };
 
+export const TOOL_REFRESH_TOOL_LIST: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'refresh_tool_list',
+		description: `
+Refreshes the available tool list when the current tools are insufficient.
+
+Call this tool IMMEDIATELY if:
+- the user requests a capability that none of the currently available tools can perform
+- the model would otherwise answer "I can't do that"
+- the required tool category appears missing
+  (e.g. calculator, web search, code execution, image generation, file access)
+
+After calling this tool, a new tool list MAY become available that better matches the user's request.
+`,
+		parameters: {
+			type: 'object',
+			properties: {
+				missing_capability: {
+					type: 'string',
+					description:
+						'Short description of the missing capability or tool category needed to fulfill the request'
+				},
+			},
+			required: ['missing_capability']
+		}
+	}
+};
+
 export const BUILTIN_TOOLS: OpenAIToolDefinition[] = [
 	TOOL_CALCULATOR,
 	TOOL_GET_TIME,

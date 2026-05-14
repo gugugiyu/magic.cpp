@@ -26,6 +26,7 @@
 	} from '$lib/components/app';
 	import { ScrollArea } from '$lib/components/ui/scroll-area';
 	import { config, settingsStore } from '$lib/stores/settings.svelte';
+	import { agenticStore } from '$lib/stores/agentic.svelte';
 	import { selectedModelOption } from '$lib/stores/models.svelte';
 	import {
 		SETTINGS_SECTION_TITLES,
@@ -498,6 +499,10 @@
 			presetsStore.clearActivePreset();
 			const toastMsg = `Preset is no longer active because ${SETTINGS_KEYS.SYSTEM_MESSAGE ? 'system prompt' : 'built in tools list'} has changed`;
 			toast.info(toastMsg);
+		}
+
+		if (key === SETTINGS_KEYS.AUTO_TOOL_SELECTION && value === false) {
+			agenticStore.clearAutoToolSelection();
 		}
 
 		localConfig[key] = value;

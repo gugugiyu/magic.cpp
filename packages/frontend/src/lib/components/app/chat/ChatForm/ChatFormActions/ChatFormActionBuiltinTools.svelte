@@ -3,6 +3,7 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Switch } from '$lib/components/ui/switch';
 	import { config, settingsStore } from '$lib/stores/settings.svelte';
+	import { agenticStore } from '$lib/stores/agentic.svelte';
 	import { builtinToolFields, BUILTIN_TOOL_SETTING_KEY_TARGET } from '$lib/enums/builtin-tools';
 	import { SETTINGS_KEYS } from '$lib/constants';
 	import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte';
@@ -63,8 +64,10 @@
 				<Checkbox
 					id="ats-builtin-tools"
 					checked={autoSelectionActive}
-					onCheckedChange={(checked) =>
-						settingsStore.updateConfig(SETTINGS_KEYS.AUTO_TOOL_SELECTION, checked)}
+					onCheckedChange={(checked) => {
+						settingsStore.updateConfig(SETTINGS_KEYS.AUTO_TOOL_SELECTION, checked);
+						if (!checked) agenticStore.clearAutoToolSelection();
+					}}
 				/>
 				<label for="ats-builtin-tools" class="cursor-pointer text-xs leading-none font-medium">
 					Auto tool selection

@@ -40,7 +40,9 @@ import {
 	TURN_LIMIT_MESSAGE,
 	LLM_ERROR_BLOCK_START,
 	LLM_ERROR_BLOCK_END,
-	SETTINGS_KEYS
+	SETTINGS_KEYS,
+	AUTO_TOOL_SELECTION_TOOLS_KEY,
+	AUTO_TOOL_SELECTION_SLIDING_WINDOW
 } from '$lib/constants';
 import { McpSummarizeCancelledError } from '$lib/services/mcp/mcp-summarize-harness';
 import { createModuleLogger } from '$lib/utils/logger';
@@ -54,6 +56,8 @@ import type {
 	McpServerOverride,
 	OpenAIToolDefinition
 } from '$lib/types';
+import { browser } from '$app/environment';
+import { TOOL_REFRESH_TOOL_LIST } from '@shared/constants/prompts-and-tools';
 import type {
 	AgenticMessage,
 	AgenticToolCallList,
@@ -72,13 +76,7 @@ import type { DatabaseMessage, DatabaseMessageExtra } from '$lib/types/database'
 
 const logger = createModuleLogger('agenticStore');
 
-// ─── Auto tool selection state ───────────────────────────────────────────────
-
-interface AutoToolSelectionState {
-	isSelecting: boolean;
-	selectedTools: string[];
-	error: string | null;
-}
+// ─── Auto tool selection state (global, persisted to localStorage) ───────────
 
 // ─── Subagent progress types (exported for UI consumption) ───────────────────
 
@@ -175,8 +173,12 @@ class AgenticStore {
 	private _sessions = $state<Map<string, AgenticSession>>(new Map());
 	/** Tracks the last skill name read via read_skill, for associating with subsequent call_subagent. */
 	private _lastReadSkill = $state<Map<string, string>>(new Map());
-	/** Per-conversation auto tool selection state. */
-	private _autoToolSelectionStates = $state<Record<string, AutoToolSelectionState>>({});
+	/** Whether an auto-selection API call is currently in flight. */
+	private _isAutoSelecting = $state(false);
+	/** The globally auto-selected tool names (empty = not yet selected). */
+	private _autoSelectedTools = $state<string[]>([]);
+	/** Error message from the last auto-selection attempt. */
+	private _autoSelectionError = $state<string | null>(null);
 
 	get isReady(): boolean {
 		return true;
@@ -251,56 +253,88 @@ class AgenticStore {
 		this.updateSession(conversationId, { lastError: null });
 	}
 
-	// ─── Auto tool selection state ───────────────────────────────────────
+	// ─── Auto tool selection state (global, persisted to localStorage) ───
 
-	isAutoSelectingTools(conversationId: string): boolean {
-		return this._autoToolSelectionStates[conversationId]?.isSelecting ?? false;
+	constructor() {
+		this.loadAutoToolSelectionFromStorage();
 	}
 
-	hasAutoToolSelection(conversationId: string): boolean {
-		const state = this._autoToolSelectionStates[conversationId];
-		return state !== undefined && !state.isSelecting && state.selectedTools.length > 0;
+	private loadAutoToolSelectionFromStorage(): void {
+		if (!browser) return;
+		try {
+			const stored = localStorage.getItem(AUTO_TOOL_SELECTION_TOOLS_KEY);
+			if (stored) {
+				const parsed = JSON.parse(stored) as { tools: string[] };
+				if (Array.isArray(parsed.tools)) {
+					this._autoSelectedTools = parsed.tools;
+				}
+			}
+		} catch {
+			/* ignore */
+		}
 	}
 
-	getAutoSelectedTools(conversationId: string): string[] {
-		return this._autoToolSelectionStates[conversationId]?.selectedTools ?? [];
+	isAutoSelectingTools(): boolean {
+		return this._isAutoSelecting;
 	}
 
-	getAutoToolSelectionError(conversationId: string): string | null {
-		return this._autoToolSelectionStates[conversationId]?.error ?? null;
+	hasAutoToolSelection(): boolean {
+		return this._autoSelectedTools.length > 0;
 	}
 
-	setAutoSelecting(conversationId: string): void {
-		this._autoToolSelectionStates[conversationId] = {
-			isSelecting: true,
-			selectedTools: [],
-			error: null
-		};
+	getAutoSelectedTools(): string[] {
+		return this._autoSelectedTools;
 	}
 
-	setAutoSelected(conversationId: string, tools: string[]): void {
-		this._autoToolSelectionStates[conversationId] = {
-			isSelecting: false,
-			selectedTools: tools,
-			error: null
-		};
+	getAutoToolSelectionError(): string | null {
+		return this._autoSelectionError;
 	}
 
-	setAutoSelectionError(conversationId: string, error: string): void {
-		const existing = this._autoToolSelectionStates[conversationId];
-		this._autoToolSelectionStates[conversationId] = {
-			isSelecting: false,
-			selectedTools: existing?.selectedTools ?? [],
-			error
-		};
+	setAutoSelecting(): void {
+		this._isAutoSelecting = true;
+		this._autoSelectedTools = [];
+		this._autoSelectionError = null;
 	}
 
-	clearAutoToolSelection(conversationId: string): void {
-		delete this._autoToolSelectionStates[conversationId];
+	setAutoSelected(tools: string[]): void {
+		this._isAutoSelecting = false;
+		this._autoSelectedTools = tools;
+		this._autoSelectionError = null;
+		this.persistAutoToolSelection();
+	}
+
+	setAutoSelectionError(error: string): void {
+		this._isAutoSelecting = false;
+		this._autoSelectionError = error;
+	}
+
+	clearAutoToolSelection(): void {
+		this._isAutoSelecting = false;
+		this._autoSelectedTools = [];
+		this._autoSelectionError = null;
+		if (browser) {
+			try {
+				localStorage.removeItem(AUTO_TOOL_SELECTION_TOOLS_KEY);
+			} catch {
+				/* ignore */
+			}
+		}
 	}
 
 	clearAllAutoToolSelection(): void {
-		this._autoToolSelectionStates = {};
+		this.clearAutoToolSelection();
+	}
+
+	private persistAutoToolSelection(): void {
+		if (!browser) return;
+		try {
+			localStorage.setItem(
+				AUTO_TOOL_SELECTION_TOOLS_KEY,
+				JSON.stringify({ tools: this._autoSelectedTools })
+			);
+		} catch {
+			/* ignore */
+		}
 	}
 
 	getConfig(
@@ -374,16 +408,17 @@ class AgenticStore {
 		let effectiveTools = tools;
 
 		logger.info(
-			`Auto tool selection check: enabled=${autoToolSelectionEnabled}, isSelecting=${this.isAutoSelectingTools(conversationId)}, hasSelection=${this.hasAutoToolSelection(conversationId)}, hasError=${this.getAutoToolSelectionError(conversationId)}`
+			`Auto tool selection check: enabled=${autoToolSelectionEnabled}, isSelecting=${this._isAutoSelecting}, hasSelection=${this._autoSelectedTools.length > 0}, hasError=${this._autoSelectionError !== null}`
 		);
 
-		if (autoToolSelectionEnabled && !this.isAutoSelectingTools(conversationId)) {
-			// Per-message: clear any previous selection so it re-runs afresh
-			this.clearAutoToolSelection(conversationId);
-
-			// Sliding window: use the last 3 user/assistant exchanges for context
+		if (
+			autoToolSelectionEnabled &&
+			!this._isAutoSelecting &&
+			this._autoSelectedTools.length === 0 &&
+			!this._autoSelectionError
+		) {
+			// Sliding window: use the last N user/assistant exchanges for context
 			// Filter out tool results and empty tool-call-only assistant messages
-			const SLIDING_WINDOW = 3;
 			const contextMessages = normalizedMessages
 				.filter((m) => {
 					if (m.role === MessageRole.TOOL) return false;
@@ -393,10 +428,10 @@ class AgenticStore {
 					}
 					return true;
 				})
-				.slice(-SLIDING_WINDOW);
+				.slice(-AUTO_TOOL_SELECTION_SLIDING_WINDOW);
 			if (contextMessages.length > 0) {
 				logger.info('Starting auto tool selection...');
-				this.setAutoSelecting(conversationId);
+				this.setAutoSelecting();
 
 				// Yield to the UI thread so the "selecting" state renders
 				await Promise.resolve();
@@ -429,7 +464,7 @@ class AgenticStore {
 				// Check if aborted during selection
 				if (signal?.aborted) {
 					logger.info('Auto tool selection aborted');
-					this.clearAutoToolSelection(conversationId);
+					this.clearAutoToolSelection();
 					return { handled: false };
 				}
 
@@ -437,18 +472,27 @@ class AgenticStore {
 				if (selectedNames !== null && selectedNames !== undefined) {
 					effectiveTools = candidateTools.filter((t) => selectedNames.includes(t.function.name));
 					registry = AgenticToolRegistry.fromToolDefinitions(effectiveTools);
-					this.setAutoSelected(conversationId, selectedNames);
+					this.setAutoSelected(selectedNames);
 					logger.info(`Auto-selected ${effectiveTools.length} tools: ${selectedNames.join(', ')}`);
 				} else {
 					logger.info('Auto tool selection failed, using all candidate tools');
 					effectiveTools = candidateTools;
 					registry = AgenticToolRegistry.fromToolDefinitions(effectiveTools);
-					this.setAutoSelected(
-						conversationId,
-						candidateTools.map((t) => t.function.name)
-					);
+					this.setAutoSelected(candidateTools.map((t) => t.function.name));
 				}
 			}
+		}
+
+		// Inject refresh_tool_list into the tool set when auto-select mode is active
+		if (autoToolSelectionEnabled) {
+			// Narrow to the cached selection on subsequent turns
+			if (!this._isAutoSelecting && this._autoSelectedTools.length > 0) {
+				const selectedNames = new Set(this._autoSelectedTools);
+				effectiveTools = effectiveTools.filter((t) => selectedNames.has(t.function.name));
+				registry = AgenticToolRegistry.fromToolDefinitions(effectiveTools);
+			}
+			effectiveTools = [...effectiveTools, TOOL_REFRESH_TOOL_LIST];
+			registry = AgenticToolRegistry.fromToolDefinitions(effectiveTools);
 		}
 
 		// Respect per-model tool-calling override set by the user in Settings → Connection.
@@ -492,7 +536,8 @@ class AgenticStore {
 				mcpSummarizeHardCap: safeNumber(settings.mcpSummarizeHardCap, 800),
 				mcpSummarizeAllTools: Boolean(settings.mcpSummarizeAllTools),
 				callbacks,
-				signal
+				signal,
+				allCandidateTools: [...AgenticToolRegistry.getAllBuiltinTools(), ...mcpTools]
 			});
 			return { handled: true };
 		} catch (error) {
@@ -524,21 +569,25 @@ class AgenticStore {
 		mcpSummarizeAllTools: boolean;
 		callbacks: AgenticFlowCallbacks;
 		signal?: AbortSignal;
+		allCandidateTools?: OpenAIToolDefinition[];
 	}): Promise<void> {
 		const {
 			conversationId,
 			messages,
 			options,
-			tools,
-			registry,
+			tools: _tools,
+			registry: _registry,
 			agenticConfig,
 			mcpSummarizeOutputs,
 			mcpSummarizeLineThreshold,
 			mcpSummarizeHardCap,
 			mcpSummarizeAllTools,
 			callbacks,
-			signal
+			signal,
+			allCandidateTools
 		} = params;
+		let tools = _tools;
+		let registry = _registry;
 		const {
 			onChunk,
 			onReasoningChunk,
@@ -832,8 +881,70 @@ class AgenticStore {
 					mcpSummarizeLineThreshold,
 					mcpSummarizeHardCap,
 					mcpSummarizeAllTools,
-					executeBuiltinTool: (name, args, convId, msgId, tcId) =>
-						this.executeBuiltinTool(name, args, convId, msgId, tools, signal, tcId)
+					executeBuiltinTool: async (name, args, convId, msgId, tcId) => {
+						if (name === 'refresh_tool_list') {
+							const contextMessages = sessionMessages
+								.filter((m) => {
+									if (m.role === MessageRole.TOOL) return false;
+									if (m.role === MessageRole.ASSISTANT) {
+										const text = typeof m.content === 'string' ? m.content : '';
+										if (text.trim().length === 0) return false;
+									}
+									return true;
+								})
+								.slice(-AUTO_TOOL_SELECTION_SLIDING_WINDOW);
+							let userContent = contextMessages
+								.map((m) => {
+									const role = m.role === MessageRole.USER ? 'USER' : 'ASSISTANT';
+									const text =
+										typeof m.content === 'string'
+											? m.content
+											: Array.isArray(m.content)
+												? m.content
+														.filter((p: { type: string; text?: string }) => p.type === 'text')
+														.map((p: { type: string; text?: string }) => p.text ?? '')
+														.join('\n')
+												: JSON.stringify(m.content);
+									return `${role}: ${text}`;
+								})
+								.join('\n\n');
+
+							// Append the model's stated missing capability to the re-selection context
+							try {
+								const parsedArgs = JSON.parse(args || '{}');
+								if (parsedArgs.missing_capability) {
+									userContent += `\n\nThe model determined it needs: ${parsedArgs.missing_capability}`;
+								}
+							} catch {
+								/* ignore unparseable args */
+							}
+
+							const candidateTools =
+								allCandidateTools ?? tools.filter((t) => t.function.name !== 'refresh_tool_list');
+							const newSelection = await AgenticBuiltinToolExecutor.executeRefreshToolList(
+								userContent,
+								candidateTools,
+								signal
+							);
+
+							if (newSelection !== null && newSelection.length > 0) {
+								const newTools = [
+									...candidateTools.filter((t) => newSelection.includes(t.function.name)),
+									TOOL_REFRESH_TOOL_LIST
+								];
+								tools = newTools;
+								registry = AgenticToolRegistry.fromToolDefinitions(newTools);
+								this.setAutoSelected(newSelection);
+							}
+							return {
+								content: JSON.stringify({
+									refreshed: true,
+									selected_tools: newSelection ?? []
+								})
+							};
+						}
+						return this.executeBuiltinTool(name, args, convId, msgId, tools, signal, tcId);
+					}
 				});
 
 				if (signal?.aborted) {

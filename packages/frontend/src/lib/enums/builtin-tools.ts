@@ -22,7 +22,8 @@ export const BUILTIN_TOOL_NAMES = {
 	GET_CONVERSATION: 'get_conversation',
 	READ_CONVERSATION: 'read_conversation',
 	LIST_FOLDERS: 'list_folders',
-	GET_FOLDERS: 'get_folders'
+	GET_FOLDERS: 'get_folders',
+	REFRESH_TOOL_LIST: 'refresh_tool_list'
 } as const;
 
 export type BuiltinToolName = (typeof BUILTIN_TOOL_NAMES)[keyof typeof BUILTIN_TOOL_NAMES];
@@ -121,7 +122,8 @@ export const BUILTIN_TOOL_EXECUTION_TARGET: Record<string, 'frontend' | 'backend
 	get_conversation: 'backend',
 	read_conversation: 'backend',
 	list_folders: 'backend',
-	get_folders: 'backend'
+	get_folders: 'backend',
+	refresh_tool_list: 'frontend'
 };
 
 /** Maps settings keys to the tool names they enable. */

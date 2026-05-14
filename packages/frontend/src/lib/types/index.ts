@@ -6,6 +6,7 @@
 // API types
 export type {
 	ApiChatMessageContentPart,
+	ApiModelCapabilities,
 	ApiContextSizeError,
 	ApiErrorResponse,
 	ApiChatMessageData,

@@ -65,6 +65,22 @@ export interface ApiModelStatus {
  * Model entry from /models endpoint (ROUTER mode)
  * Based on actual API response structure
  */
+/**
+ * Standardized model capabilities (OpenAI-compatible format).
+ * Exposed by llama.cpp (recent PR) and some OpenAI-compatible endpoints
+ * at /v1/models as the `capabilities` field on each model entry.
+ */
+export interface ApiModelCapabilities {
+	input?: {
+		image?: boolean;
+		audio?: boolean;
+		video?: boolean;
+	};
+	output?: {
+		text?: boolean;
+	};
+}
+
 export interface ApiModelDataEntry {
 	/** Model identifier (e.g. "ggml-org/Qwen2.5-Omni-7B-GGUF:latest") */
 	id: string;
@@ -94,6 +110,10 @@ export interface ApiModelDataEntry {
 	upstreamLabel?: string;
 	/** Type of the owning upstream (e.g. 'llamacpp', 'openai') (backend-specific extension) */
 	upstreamType?: string;
+	/** Standardized capabilities from /v1/models (OpenAI format).
+	 *  e.g. { input: { image: true, audio: false } }
+	 *  Not all endpoints provide this field. */
+	capabilities?: ApiModelCapabilities;
 }
 
 export interface ApiModelDetails {

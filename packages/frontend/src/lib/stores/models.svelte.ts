@@ -11,6 +11,7 @@ import {
 	MODEL_PROPS_CACHE_MAX_ENTRIES,
 	FAVORITE_MODELS_LOCALSTORAGE_KEY
 } from '$lib/constants';
+import { parseModelModalities } from '$lib/utils/modality-parser';
 
 /**
  * modelsStore - Reactive store for model management in both MODEL and ROUTER modes
@@ -147,7 +148,8 @@ class ModelsStore {
 		if (props?.modalities) {
 			return {
 				vision: props.modalities.vision ?? false,
-				audio: props.modalities.audio ?? false
+				audio: props.modalities.audio ?? false,
+				video: props.modalities.video ?? false
 			};
 		}
 
@@ -161,9 +163,6 @@ class ModelsStore {
 		const modalities = this.getModelModalities(modelId);
 		const serverDetected = modalities?.vision ?? false;
 		const result = modelCapabilityStore.isVisionEnabled(modelId, serverDetected);
-		console.debug(
-			`[modelsStore] modelSupportsVision("${modelId}") → ${result} (server=${serverDetected})`
-		);
 		return result;
 	}
 
@@ -301,12 +300,15 @@ class ModelsStore {
 				const displayName = this.toDisplayName(displayNameSource);
 				const modelId = details?.model || item.id;
 
+				const caps = parseModelModalities(details);
+
 				return {
 					id: item.id,
 					name: displayName,
 					model: modelId,
 					description: details?.description,
 					capabilities: rawCapabilities.filter((value: unknown): value is string => Boolean(value)),
+					modalities: caps,
 					details: details?.details,
 					meta: item.meta ?? null,
 					parsedId: ModelsService.parseModelId(modelId),
@@ -327,16 +329,22 @@ class ModelsStore {
 
 			// WORKAROUND: In MODEL mode, /props returns modalities for the single model,
 			// but /v1/models doesn't include modalities. We bridge this gap here.
+			// For openai upstreams, /props returns synthetic false data, so we skip
+			// the bridge and rely on capabilities parsed from /v1/models instead.
 			const serverProps = serverStore.props;
 			if (serverStore.isModelMode && this.models.length > 0 && serverProps?.modalities) {
-				const modalities: ModelModalities = {
-					vision: serverProps.modalities.vision ?? false,
-					audio: serverProps.modalities.audio ?? false
-				};
-				this.modelPropsCache.set(this.models[0].model, serverProps);
-				this.models = this.models.map((model, index) =>
-					index === 0 ? { ...model, modalities } : model
-				);
+				const firstModel = this.models[0];
+				if (firstModel.upstreamType !== 'openai') {
+					const modalities: ModelModalities = {
+						vision: serverProps.modalities.vision ?? false,
+						audio: serverProps.modalities.audio ?? false,
+						video: false
+					};
+					this.modelPropsCache.set(this.models[0].model, serverProps);
+					this.models = this.models.map((model, index) =>
+						index === 0 ? { ...model, modalities } : model
+					);
+				}
 			}
 		} catch (error) {
 			this.models = [];
@@ -386,6 +394,12 @@ class ModelsStore {
 		const cached = this.modelPropsCache.get(modelId);
 		if (cached) return cached;
 
+		// openai-type upstreams don't support /props — skip entirely
+		const model = this.models.find((m) => m.model === modelId || m.id === modelId);
+		if (model?.upstreamType === 'openai') {
+			return null;
+		}
+
 		if (serverStore.isRouterMode && !this.isModelLoaded(modelId)) {
 			return null;
 		}
@@ -429,7 +443,8 @@ class ModelsStore {
 
 				const modalities: ModelModalities = {
 					vision: props.modalities.vision ?? false,
-					audio: props.modalities.audio ?? false
+					audio: props.modalities.audio ?? false,
+					video: false
 				};
 
 				return { ...model, modalities };
@@ -452,7 +467,8 @@ class ModelsStore {
 
 			const modalities: ModelModalities = {
 				vision: props.modalities.vision ?? false,
-				audio: props.modalities.audio ?? false
+				audio: props.modalities.audio ?? false,
+				video: false
 			};
 
 			this.models = this.models.map((model) =>
@@ -532,6 +548,12 @@ class ModelsStore {
 		const isRouter = serverStore.isRouterMode;
 
 		if (!isRouter) {
+			// In MODEL mode, prefer selectedModelId when multiple models exist
+			// (e.g. OpenRouter upstream that reports MODEL mode via synthetic /props)
+			if (this.selectedModelId) {
+				const model = options.find((m) => m.id === this.selectedModelId);
+				if (model) return model.model;
+			}
 			return options.length > 0 ? options[0].model : null;
 		}
 

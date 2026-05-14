@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import * as Sidebar from '$lib/components/ui/sidebar';
 	import { useSidebar } from '$lib/components/ui/sidebar';
 	import { filesystemStore } from '$lib/stores/filesystem.svelte.js';
 	import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
@@ -38,10 +39,13 @@
 </script>
 
 <header
-	class="pointer-events-none fixed top-0 right-0 left-0 z-50 flex items-center justify-end p-2 duration-200 ease-linear md:p-4 {sidebar.open
+	class="pointer-events-none fixed top-0 right-0 left-0 z-50 flex items-center justify-between p-2 duration-200 ease-linear md:justify-end md:p-4 {sidebar.open
 		? 'md:left-[var(--sidebar-width)]'
 		: ''}"
 >
+	<div class="pointer-events-auto md:hidden">
+		<Sidebar.Trigger class="rounded-full backdrop-blur-lg" />
+	</div>
 	<div class="pointer-events-auto flex items-center space-x-2">
 		{#if showPoolStatus}
 			<Tooltip.Provider>

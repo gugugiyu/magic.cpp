@@ -1,7 +1,5 @@
 <script lang="ts">
 	import {
-		ChevronDown,
-		ChevronRight,
 		FileText,
 		Folder,
 		FolderOpen,
@@ -149,12 +147,6 @@
 		}}
 	>
 		<div class="flex items-center gap-1">
-			{#if isExpanded}
-				<ChevronDown class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-			{:else}
-				<ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-			{/if}
-
 			{#if isEditing}
 				<Input
 					class="h-6 text-sm"
@@ -176,7 +168,7 @@
 					{#if renderActionsDropdown}
 						<DropdownMenu.Root bind:open={dropdownOpen}>
 							<DropdownMenu.Trigger
-								class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md p-0 text-sm font-medium transition-colors hover:bg-muted-foreground hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
+								class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-md p-0 text-sm font-medium transition-colors hover:bg-muted-foreground hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
 								onclick={(e) => e.stopPropagation()}
 							>
 								<MoreHorizontal class="h-3.5 w-3.5" />
@@ -201,15 +193,15 @@
 								</DropdownMenu.Item>
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
-					{:else}
+					{:else if folderConversations.length > 0}
 						<span class="text-xs text-muted-foreground">{folderConversations.length}</span>
 					{/if}
 				</div>
 			{/if}
 		</div>
 
-		{#if folder.description && !isEditing}
-			<div class="truncate pt-0.5 pl-4.5 text-xs text-muted-foreground">{folder.description}</div>
+		{#if folder.description && !isEditing && isExpanded}
+			<div class="truncate pt-1 pl-4.5 text-xs text-muted-foreground">{folder.description}</div>
 		{/if}
 	</div>
 

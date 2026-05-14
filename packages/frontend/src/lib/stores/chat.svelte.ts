@@ -1,406 +1,191 @@
-/**
- * chatStore - Reactive State Store for Chat Operations
- *
- * Manages chat lifecycle, streaming, message operations, and processing state.
- *
- * **Architecture & Relationships:**
- * - **ChatService**: Stateless API layer (sendMessage, streaming)
- * - **chatStore** (this): Reactive state + business logic
- * - **conversationsStore**: Conversation persistence and navigation
- *
- * @see ChatService in services/chat.service.ts for API operations
- */
-
-import { SvelteMap } from 'svelte/reactivity';
-import { DatabaseService } from '$lib/services/database.service';
-import { ChatService } from '$lib/services/chat/chat.service';
-import { ChatProcessingService } from '$lib/services/chat/chat-processing.service';
-import { ChatApiOptionsService, MessageUtilsService } from '$lib/services';
-import type { TimingData } from '$lib/services/chat/chat-processing.service';
-import { conversationsStore } from '$lib/stores/conversations.svelte';
-import { config } from '$lib/stores/settings.svelte';
-import { agenticStore } from '$lib/stores/agentic.svelte';
-import { mcpStore } from '$lib/stores/mcp.svelte';
-import { contextSize, isRouterMode } from '$lib/stores/server.svelte';
-import {
-	selectedModelName,
-	modelsStore,
-	selectedModelContextSize
-} from '$lib/stores/models.svelte';
-import {
-	normalizeModelName,
-	filterByLeafNodeId,
-	findDescendantMessages,
-	findLeafNode,
-	findMessageById,
-	isAbortError,
-	generateConversationTitle,
-	ApiError
-} from '$lib/utils';
 import {
 	MAX_INACTIVE_CONVERSATION_STATES,
-	INACTIVE_CONVERSATION_STATE_MAX_AGE_MS,
-	SYSTEM_MESSAGE_PLACEHOLDER
+	INACTIVE_CONVERSATION_STATE_MAX_AGE_MS
 } from '$lib/constants';
-import type {
-	ChatMessageTimings,
-	ChatMessagePromptProgress,
-	ChatStreamCallbacks,
-	ErrorDialogState
-} from '$lib/types/chat';
 import type { ApiProcessingState, DatabaseMessage, DatabaseMessageExtra } from '$lib/types';
-import type { CompactSessionResponse } from '$lib/types/compact';
-import { ErrorDialogType, MessageRole, MessageType, AttachmentType } from '$lib/enums';
-
-import { serverEndpointStore } from './server-endpoint.svelte';
-import { loadingContext } from './loading-context.svelte';
-import { createModuleLogger } from '$lib/utils/logger';
-import { toast } from 'svelte-sonner';
-import {
-	expandPathTokensInMessage,
-	expandPathTokensInMessages
-} from '$lib/utils/path-tokens-expansion.js';
-
-const logger = createModuleLogger('chatStore');
-
-interface ConversationStateEntry {
-	lastAccessed: number;
-}
+import type { ChatMessagePromptProgress, ErrorDialogState } from '$lib/types/chat';
+import { MessageRole, MessageType } from '$lib/enums';
+import type { ChatUploadedFile } from '$lib/types/chat';
+import { ChatStateManager } from './chat/chat-state.svelte';
+import { ChatQueueManager } from './chat/chat-queue.svelte';
+import { ChatErrorHandler } from './chat/chat-error.svelte';
+import { ChatMessageOps } from './chat/chat-message-ops.svelte';
+import { ChatCompactor } from './chat/chat-compact.svelte';
 
 class ChatStore {
-	activeProcessingState = $state<ApiProcessingState | null>(null);
-	currentResponse = $state('');
-	errorDialogState = $state<ErrorDialogState | null>(null);
-	isLoading = $state(false);
-	chatLoadingStates = new SvelteMap<string, boolean>();
-	chatStreamingStates = new SvelteMap<string, { response: string; messageId: string }>();
-	private abortControllers = new SvelteMap<string, AbortController>();
-	private processingStates = new SvelteMap<string, ApiProcessingState | null>();
-	private conversationStateTimestamps = new SvelteMap<string, ConversationStateEntry>();
-	private messageQueues = new SvelteMap<
-		string,
-		Array<{ content: string; extras?: DatabaseMessageExtra[]; mode: 'followup' | 'steering' }>
-	>();
-	private steeringRequests = new SvelteMap<
-		string,
-		{ content: string; extras?: DatabaseMessageExtra[] }
-	>();
-	private messageStatuses = new SvelteMap<string, { type: 'cancelled' }>();
-	private activeConversationId = $state<string | null>(null);
-	private isStreamingActive = $state(false);
-	private isEditModeActive = $state(false);
-	private addFilesHandler: ((files: File[]) => void) | null = $state(null);
-	pendingEditMessageId = $state<string | null>(null);
-	private _pendingDraftMessage = $state<string>('');
-	private _pendingDraftFiles = $state<ChatUploadedFile[]>([]);
+	readonly state = new ChatStateManager();
+	readonly queue = new ChatQueueManager();
+	readonly errorHandler = new ChatErrorHandler();
+	readonly messageOps: ChatMessageOps;
+	readonly compactor: ChatCompactor;
 
-	private setChatLoading(convId: string, loading: boolean): void {
-		this.touchConversationState(convId);
-		if (loading) {
-			this.chatLoadingStates.set(convId, true);
-			if (convId === conversationsStore.activeConversation?.id) this.isLoading = true;
-		} else {
-			this.chatLoadingStates.delete(convId);
-			if (convId === conversationsStore.activeConversation?.id) this.isLoading = false;
-		}
+	constructor() {
+		this.messageOps = new ChatMessageOps(this.state, this.queue, this.errorHandler);
+		this.compactor = new ChatCompactor(this.state, this.errorHandler);
 	}
-	private setChatStreaming(convId: string, response: string, messageId: string): void {
-		this.touchConversationState(convId);
-		this.chatStreamingStates.set(convId, { response, messageId });
-		if (convId === conversationsStore.activeConversation?.id) this.currentResponse = response;
+
+	get activeProcessingState() {
+		return this.state.activeProcessingState;
 	}
-	private clearChatStreaming(convId: string): void {
-		this.chatStreamingStates.delete(convId);
-		if (convId === conversationsStore.activeConversation?.id) this.currentResponse = '';
+	set activeProcessingState(v: ApiProcessingState | null) {
+		this.state.activeProcessingState = v;
 	}
-	private getChatStreaming(convId: string): { response: string; messageId: string } | undefined {
-		return this.chatStreamingStates.get(convId);
+
+	get currentResponse() {
+		return this.state.currentResponse;
 	}
+	set currentResponse(v: string) {
+		this.state.currentResponse = v;
+	}
+
+	get errorDialogState() {
+		return this.state.errorDialogState;
+	}
+	set errorDialogState(v: ErrorDialogState | null) {
+		this.state.errorDialogState = v;
+	}
+
+	get isLoading() {
+		return this.state.isLoading;
+	}
+	set isLoading(v: boolean) {
+		this.state.isLoading = v;
+	}
+
+	get chatLoadingStates() {
+		return this.state.chatLoadingStates;
+	}
+	get chatStreamingStates() {
+		return this.state.chatStreamingStates;
+	}
+	get pendingEditMessageId() {
+		return this.state.pendingEditMessageId;
+	}
+	set pendingEditMessageId(v: string | null) {
+		this.state.pendingEditMessageId = v;
+	}
+
 	syncLoadingStateForChat(convId: string): void {
-		this.isLoading = this.chatLoadingStates.get(convId) || false;
-		const s = this.chatStreamingStates.get(convId);
-		this.currentResponse = s?.response || '';
-		this.isStreamingActive = s !== undefined;
-		this.setActiveProcessingConversation(convId);
-		if (!this.isLoading) {
-			const steering = this.steeringRequests.get(convId);
-			if (steering) {
-				this.steeringRequests.delete(convId);
-				this.sendMessage(steering.content, steering.extras, 'followup').catch((err) =>
-					logger.error('Failed to send steering message:', err)
-				);
-			} else if (this.hasQueuedMessages(convId)) {
-				this.drainQueue(convId).catch((err) => logger.error('Failed to drain queue:', err));
-			}
-		}
-		// Sync streaming content to activeMessages so UI displays current content
-		if (s?.response && s?.messageId) {
-			const idx = conversationsStore.findMessageIndex(s.messageId);
-			if (idx !== -1) {
-				conversationsStore.updateMessageAtIndex(idx, { content: s.response });
-			}
-		}
+		this.messageOps.syncLoadingStateForChat(convId);
 	}
 
 	clearUIState(): void {
-		this.isLoading = false;
-		this.currentResponse = '';
-		this.isStreamingActive = false;
+		this.state.clearUIState();
 	}
 
 	setActiveProcessingConversation(conversationId: string | null): void {
-		this.activeConversationId = conversationId;
-		this.activeProcessingState = conversationId
-			? this.processingStates.get(conversationId) || null
-			: null;
+		this.state.setActiveProcessingConversation(conversationId);
 	}
 
 	getProcessingState(conversationId: string): ApiProcessingState | null {
-		return this.processingStates.get(conversationId) || null;
-	}
-
-	private setProcessingState(conversationId: string, state: ApiProcessingState | null): void {
-		if (state === null) this.processingStates.delete(conversationId);
-		else this.processingStates.set(conversationId, state);
-		if (conversationId === this.activeConversationId) this.activeProcessingState = state;
+		return this.state.getProcessingState(conversationId);
 	}
 
 	clearProcessingState(conversationId: string): void {
-		this.processingStates.delete(conversationId);
-		if (conversationId === this.activeConversationId) this.activeProcessingState = null;
+		this.state.clearProcessingState(conversationId);
 	}
 
 	getActiveProcessingState(): ApiProcessingState | null {
-		return this.activeProcessingState;
+		return this.state.getActiveProcessingStateValue();
 	}
 
 	getCurrentProcessingStateSync(): ApiProcessingState | null {
-		return this.activeProcessingState;
-	}
-
-	private setStreamingActive(active: boolean): void {
-		this.isStreamingActive = active;
+		return this.state.getActiveProcessingStateValue();
 	}
 
 	isStreaming(): boolean {
-		return this.isStreamingActive;
-	}
-
-	private getOrCreateAbortController(convId: string): AbortController {
-		let c = this.abortControllers.get(convId);
-		if (!c || c.signal.aborted) {
-			c = new AbortController();
-			this.abortControllers.set(convId, c);
-		}
-		return c;
-	}
-
-	private abortRequest(convId?: string): void {
-		if (convId) {
-			const c = this.abortControllers.get(convId);
-			if (c) {
-				c.abort();
-				this.abortControllers.delete(convId);
-			}
-		} else {
-			for (const c of this.abortControllers.values()) c.abort();
-			this.abortControllers.clear();
-		}
-	}
-
-	private showErrorDialog(state: ErrorDialogState | null): void {
-		this.errorDialogState = state;
-	}
-
-	private resolveErrorDialogState(error: unknown): ErrorDialogState {
-		if (error instanceof ApiError) {
-			switch (error.status) {
-				case 401:
-					return {
-						type: ErrorDialogType.UNAUTHORIZED,
-						message: error.message,
-						contextInfo: error.contextInfo
-					};
-				case 429:
-					return {
-						type: ErrorDialogType.RATE_LIMIT,
-						message: error.message,
-						retryAfter: error.retryAfter,
-						contextInfo: error.contextInfo
-					};
-				case 413:
-					return {
-						type: ErrorDialogType.PAYLOAD_TOO_LARGE,
-						message: error.message,
-						contextInfo: error.contextInfo
-					};
-				default:
-					return {
-						type: ErrorDialogType.SERVER,
-						message: `${error.status}: ${error.message}`,
-						contextInfo: error.contextInfo
-					};
-			}
-		}
-
-		if (error instanceof Error) {
-			if (error.name === 'TimeoutError') {
-				return {
-					type: ErrorDialogType.TIMEOUT,
-					message: error.message
-				};
-			}
-			const contextInfo = (
-				error as Error & {
-					contextInfo?: { n_prompt_tokens: number; n_ctx: number };
-				}
-			).contextInfo;
-			return {
-				type: ErrorDialogType.SERVER,
-				message: error.message,
-				contextInfo
-			};
-		}
-
-		return {
-			type: ErrorDialogType.SERVER,
-			message: 'Unknown error'
-		};
-	}
-
-	dismissErrorDialog(): void {
-		this.errorDialogState = null;
+		return this.state.isStreaming();
 	}
 
 	clearEditMode(): void {
-		this.isEditModeActive = false;
-		this.addFilesHandler = null;
+		this.state.clearEditMode();
 	}
 
 	isEditing(): boolean {
-		return this.isEditModeActive;
+		return this.state.isEditing();
 	}
 
 	setEditModeActive(handler: (files: File[]) => void): void {
-		this.isEditModeActive = true;
-		this.addFilesHandler = handler;
+		this.state.setEditModeActive(handler);
 	}
 
 	getAddFilesHandler(): ((files: File[]) => void) | null {
-		return this.addFilesHandler;
+		return this.state.getAddFilesHandler();
 	}
 
 	clearPendingEditMessageId(): void {
-		this.pendingEditMessageId = null;
+		this.state.clearPendingEditMessageId();
 	}
 
 	savePendingDraft(message: string, files: ChatUploadedFile[]): void {
-		this._pendingDraftMessage = message;
-		this._pendingDraftFiles = [...files];
+		this.state.savePendingDraft(message, files);
 	}
 
 	consumePendingDraft(): { message: string; files: ChatUploadedFile[] } | null {
-		if (!this._pendingDraftMessage && this._pendingDraftFiles.length === 0) return null;
-		const d = {
-			message: this._pendingDraftMessage,
-			files: [...this._pendingDraftFiles]
-		};
-		this._pendingDraftMessage = '';
-		this._pendingDraftFiles = [];
-		return d;
+		return this.state.consumePendingDraft();
 	}
 
 	hasPendingDraft(): boolean {
-		return Boolean(this._pendingDraftMessage) || this._pendingDraftFiles.length > 0;
+		return this.state.hasPendingDraft();
 	}
 
 	getAllLoadingChats(): string[] {
-		return Array.from(this.chatLoadingStates.keys());
+		return this.state.getAllLoadingChats();
 	}
 
 	getAllStreamingChats(): string[] {
-		return Array.from(this.chatStreamingStates.keys());
+		return this.state.getAllStreamingChats();
 	}
 
 	getChatStreamingPublic(convId: string): { response: string; messageId: string } | undefined {
-		return this.getChatStreaming(convId);
+		return this.state.getChatStreamingPublic(convId);
 	}
 
 	isChatLoadingPublic(convId: string): boolean {
-		return this.chatLoadingStates.get(convId) || false;
+		return this.state.isChatLoadingPublic(convId);
 	}
 
 	getMessageStatus(messageId: string): { type: 'cancelled' } | undefined {
-		return this.messageStatuses.get(messageId);
+		return this.state.getMessageStatus(messageId);
 	}
 
 	clearMessageStatus(messageId: string): void {
-		this.messageStatuses.delete(messageId);
-	}
-
-	private isChatLoadingInternal(convId: string): boolean {
-		return this.chatLoadingStates.get(convId) || false;
-	}
-
-	private enqueueMessage(
-		convId: string,
-		content: string,
-		extras?: DatabaseMessageExtra[],
-		mode: 'followup' | 'steering' = 'followup'
-	): void {
-		const q = this.messageQueues.get(convId) || [];
-		q.push({ content, extras, mode });
-		this.messageQueues.set(convId, q);
-		this.touchConversationState(convId);
-	}
-
-	private async drainQueue(convId: string): Promise<void> {
-		const q = this.messageQueues.get(convId);
-		if (!q || q.length === 0) return;
-		const activeConv = conversationsStore.activeConversation;
-		if (activeConv?.id !== convId) return;
-		const next = q.shift()!;
-		if (q.length === 0) this.messageQueues.delete(convId);
-		await this.sendMessage(next.content, next.extras, next.mode);
+		this.state.clearMessageStatus(messageId);
 	}
 
 	getMessageQueueLength(convId: string): number {
-		return this.messageQueues.get(convId)?.length || 0;
+		return this.queue.getLength(convId);
 	}
 
 	hasQueuedMessages(convId: string): boolean {
-		return (this.messageQueues.get(convId)?.length || 0) > 0;
+		return this.queue.hasItems(convId);
 	}
 
 	hasSteeringRequest(convId: string): boolean {
-		return this.steeringRequests.has(convId);
-	}
-
-	private touchConversationState(convId: string): void {
-		this.conversationStateTimestamps.set(convId, { lastAccessed: Date.now() });
+		return this.queue.hasSteeringRequest(convId);
 	}
 
 	cleanupOldConversationStates(activeConversationIds?: string[]): number {
 		const now = Date.now();
 		const activeIdsList = activeConversationIds ?? [];
-		const preserveIds = this.activeConversationId
-			? [...activeIdsList, this.activeConversationId]
+		const preserveIds = this.state.activeConversationId
+			? [...activeIdsList, this.state.activeConversationId]
 			: activeIdsList;
 		const allConvIds = [
 			...new Set([
-				...this.chatLoadingStates.keys(),
-				...this.chatStreamingStates.keys(),
-				...this.abortControllers.keys(),
-				...this.processingStates.keys(),
-				...this.conversationStateTimestamps.keys()
+				...this.state.chatLoadingStates.keys(),
+				...this.state.chatStreamingStates.keys(),
+				...this.state.abortControllers.keys(),
+				...this.state.processingStates.keys(),
+				...this.state.conversationStateTimestamps.keys()
 			])
 		];
 		const cleanupCandidates: Array<{ convId: string; lastAccessed: number }> = [];
 		for (const convId of allConvIds) {
 			if (preserveIds.includes(convId)) continue;
-			if (this.chatLoadingStates.get(convId)) continue;
-			if (this.chatStreamingStates.has(convId)) continue;
-			const ts = this.conversationStateTimestamps.get(convId);
+			if (this.state.chatLoadingStates.get(convId)) continue;
+			if (this.state.chatStreamingStates.has(convId)) continue;
+			const ts = this.state.conversationStateTimestamps.get(convId);
 			cleanupCandidates.push({ convId, lastAccessed: ts?.lastAccessed ?? 0 });
 		}
 		cleanupCandidates.sort((a, b) => a.lastAccessed - b.lastAccessed);
@@ -410,41 +195,20 @@ class ChatStore {
 				cleanupCandidates.length - cleanedUp > MAX_INACTIVE_CONVERSATION_STATES ||
 				now - lastAccessed > INACTIVE_CONVERSATION_STATE_MAX_AGE_MS
 			) {
-				this.cleanupConversationState(convId);
+				this.state.cleanupConversationState(convId);
+				this.queue.cleanupConversationState(convId);
 				cleanedUp++;
 			}
 		}
 		return cleanedUp;
 	}
-	private cleanupConversationState(convId: string): void {
-		const c = this.abortControllers.get(convId);
-		if (c && !c.signal.aborted) c.abort();
-		this.chatLoadingStates.delete(convId);
-		this.chatStreamingStates.delete(convId);
-		this.abortControllers.delete(convId);
-		this.processingStates.delete(convId);
-		this.conversationStateTimestamps.delete(convId);
-		this.messageQueues.delete(convId);
-		this.steeringRequests.delete(convId);
-	}
-	getTrackedConversationCount(): number {
-		return new Set([
-			...this.chatLoadingStates.keys(),
-			...this.chatStreamingStates.keys(),
-			...this.abortControllers.keys(),
-			...this.processingStates.keys()
-		]).size;
+
+	dismissErrorDialog(): void {
+		this.errorHandler.dismissErrorDialog();
 	}
 
-	private getMessageByIdWithRole(
-		messageId: string,
-		expectedRole?: MessageRole
-	): { message: DatabaseMessage; index: number } | null {
-		const index = conversationsStore.findMessageIndex(messageId);
-		if (index === -1) return null;
-		const message = conversationsStore.activeMessages[index];
-		if (expectedRole && message.role !== expectedRole) return null;
-		return { message, index };
+	getTrackedConversationCount(): number {
+		return this.state.getTrackedConversationCount();
 	}
 
 	async addMessage(
@@ -454,152 +218,15 @@ class ChatStore {
 		parent: string = '-1',
 		extras?: DatabaseMessageExtra[]
 	): Promise<DatabaseMessage> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) throw new Error('No active conversation');
-		let parentId: string | null = null;
-		if (parent === '-1') {
-			const am = conversationsStore.activeMessages;
-			if (am.length > 0) parentId = am[am.length - 1].id;
-			else {
-				const all = await conversationsStore.getConversationMessages(activeConv.id);
-				const r = all.find((m) => m.parent === null && m.type === 'root');
-				parentId = r ? r.id : await DatabaseService.createRootMessage(activeConv.id);
-			}
-		} else parentId = parent;
-		const message = await DatabaseService.createMessageBranch(
-			{
-				convId: activeConv.id,
-				role,
-				content,
-				type,
-				timestamp: Date.now(),
-				toolCalls: '',
-				children: [],
-				extra: extras
-			},
-			parentId
-		);
-		conversationsStore.addMessageToActive(message);
-		await conversationsStore.updateCurrentNode(message.id);
-		conversationsStore.updateConversationTimestamp();
-		return message;
+		return this.messageOps.addMessage(role, content, type, parent, extras);
 	}
 
 	async addSystemPrompt(): Promise<void> {
-		let activeConv = conversationsStore.activeConversation;
-		if (!activeConv) {
-			await conversationsStore.createConversation();
-			activeConv = conversationsStore.activeConversation;
-		}
-		if (!activeConv) return;
-		try {
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
-			const rootId = rootMessage
-				? rootMessage.id
-				: await DatabaseService.createRootMessage(activeConv.id);
-			const existingSystemMessage = allMessages.find(
-				(m) => m.role === MessageRole.SYSTEM && m.parent === rootId
-			);
-			if (existingSystemMessage) {
-				this.pendingEditMessageId = existingSystemMessage.id;
-				if (!conversationsStore.activeMessages.some((m) => m.id === existingSystemMessage.id))
-					conversationsStore.activeMessages.unshift(existingSystemMessage);
-				return;
-			}
-			const am = conversationsStore.activeMessages;
-			const firstActiveMessage = am.find((m) => m.parent === rootId);
-			const systemMessage = await DatabaseService.createSystemMessage(
-				activeConv.id,
-				SYSTEM_MESSAGE_PLACEHOLDER,
-				rootId
-			);
-			if (firstActiveMessage) {
-				await DatabaseService.updateMessage(firstActiveMessage.id, {
-					parent: systemMessage.id
-				});
-				await DatabaseService.updateMessage(systemMessage.id, {
-					children: [firstActiveMessage.id]
-				});
-				const updatedRootChildren = rootMessage
-					? rootMessage.children.filter((id: string) => id !== firstActiveMessage.id)
-					: [];
-				await DatabaseService.updateMessage(rootId, {
-					children: [
-						...updatedRootChildren.filter((id: string) => id !== systemMessage.id),
-						systemMessage.id
-					]
-				});
-				const firstMsgIndex = conversationsStore.findMessageIndex(firstActiveMessage.id);
-				if (firstMsgIndex !== -1)
-					conversationsStore.updateMessageAtIndex(firstMsgIndex, {
-						parent: systemMessage.id
-					});
-			}
-			conversationsStore.activeMessages.unshift(systemMessage);
-			this.pendingEditMessageId = systemMessage.id;
-			conversationsStore.updateConversationTimestamp();
-		} catch (error) {
-			logger.error('Failed to add system prompt:', error);
-		}
+		return this.messageOps.addSystemPrompt();
 	}
 
 	async removeSystemPromptPlaceholder(messageId: string): Promise<boolean> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) return false;
-		try {
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const systemMessage = findMessageById(allMessages, messageId);
-			if (!systemMessage || systemMessage.role !== MessageRole.SYSTEM) return false;
-			const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
-			if (!rootMessage) return false;
-			if (allMessages.length === 2 && systemMessage.children.length === 0) {
-				await conversationsStore.deleteConversation(activeConv.id);
-				return true;
-			}
-			for (const childId of systemMessage.children) {
-				await DatabaseService.updateMessage(childId, {
-					parent: rootMessage.id
-				});
-				const childIndex = conversationsStore.findMessageIndex(childId);
-				if (childIndex !== -1)
-					conversationsStore.updateMessageAtIndex(childIndex, {
-						parent: rootMessage.id
-					});
-			}
-			await DatabaseService.updateMessage(rootMessage.id, {
-				children: [
-					...rootMessage.children.filter((id: string) => id !== messageId),
-					...systemMessage.children
-				]
-			});
-			await DatabaseService.deleteMessage(messageId);
-			const systemIndex = conversationsStore.findMessageIndex(messageId);
-			if (systemIndex !== -1) conversationsStore.activeMessages.splice(systemIndex, 1);
-			conversationsStore.updateConversationTimestamp();
-			return false;
-		} catch (error) {
-			logger.error('Failed to remove system prompt placeholder:', error);
-			return false;
-		}
-	}
-
-	private async createAssistantMessage(parentId?: string): Promise<DatabaseMessage> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) throw new Error('No active conversation');
-		return await DatabaseService.createMessageBranch(
-			{
-				convId: activeConv.id,
-				type: MessageType.TEXT,
-				role: MessageRole.ASSISTANT,
-				content: '',
-				timestamp: Date.now(),
-				toolCalls: '',
-				children: [],
-				model: null
-			},
-			parentId || null
-		);
+		return this.messageOps.removeSystemPromptPlaceholder(messageId);
 	}
 
 	async sendMessage(
@@ -607,728 +234,27 @@ class ChatStore {
 		extras?: DatabaseMessageExtra[],
 		mode: 'followup' | 'steering' = 'followup'
 	): Promise<void> {
-		if (!content.trim() && (!extras || extras.length === 0)) return;
-
-		const tokenCache = new Map<string, string>();
-		await expandPathTokensInMessage(content, tokenCache);
-
-		// Consume MCP resource attachments - converts them to extras and clears the live store
-		const resourceExtras = mcpStore.consumeResourceAttachmentsAsExtras();
-		const allExtras = resourceExtras.length > 0 ? [...(extras || []), ...resourceExtras] : extras;
-
-		const activeConv = conversationsStore.activeConversation;
-		if (activeConv && this.isChatLoadingInternal(activeConv.id)) {
-			if (mode === 'steering') {
-				const convId = activeConv.id;
-				if (this.steeringRequests.has(convId)) {
-					toast.warning('A steering message is already queued');
-					return;
-				}
-				const currentConfig = config();
-				const perChatOverrides = activeConv.mcpServerOverrides;
-				const agenticConfig = agenticStore.getConfig(currentConfig, perChatOverrides);
-				if (!agenticConfig.enabled) {
-					this.enqueueMessage(convId, content, allExtras, 'followup');
-					return;
-				}
-				this.steeringRequests.set(convId, { content, extras: allExtras });
-				this.stopGenerationForChat(convId);
-				return;
-			}
-			this.enqueueMessage(activeConv.id, content, allExtras, 'followup');
-			return;
-		}
-
-		let isNewConversation = false;
-		if (!activeConv) {
-			await conversationsStore.createConversation();
-			isNewConversation = true;
-		}
-		const currentConv = conversationsStore.activeConversation;
-		if (!currentConv) return;
-		this.showErrorDialog(null);
-		this.setChatLoading(currentConv.id, true);
-		this.clearChatStreaming(currentConv.id);
-		let assistantMessage: DatabaseMessage | undefined;
-		try {
-			let parentIdForUserMessage: string | undefined;
-			if (isNewConversation) {
-				const rootId = await DatabaseService.createRootMessage(currentConv.id);
-				const currentConfig = config();
-				let systemPrompt = currentConfig.systemMessage?.toString().trim();
-				const folderMemory = conversationsStore.getFolderMemoryForConversation(currentConv.id);
-				if (folderMemory) {
-					systemPrompt = systemPrompt
-						? `${systemPrompt}\n\n--- Folder Memory ---\n${folderMemory}`
-						: folderMemory;
-				}
-				if (systemPrompt) {
-					const systemMessage = await DatabaseService.createSystemMessage(
-						currentConv.id,
-						systemPrompt,
-						rootId
-					);
-					conversationsStore.addMessageToActive(systemMessage);
-					parentIdForUserMessage = systemMessage.id;
-				} else parentIdForUserMessage = rootId;
-			}
-			const userMessage = await this.addMessage(
-				MessageRole.USER,
-				content,
-				MessageType.TEXT,
-				parentIdForUserMessage ?? '-1',
-				allExtras
-			);
-			if (isNewConversation && content)
-				await conversationsStore.updateConversationName(
-					currentConv.id,
-					generateConversationTitle(content, Boolean(config().titleGenerationUseFirstLine))
-				);
-			assistantMessage = await this.createAssistantMessage(userMessage.id);
-			conversationsStore.addMessageToActive(assistantMessage);
-			await this.streamChatCompletion(
-				conversationsStore.activeMessages.slice(0, -1),
-				assistantMessage,
-				undefined,
-				undefined,
-				undefined,
-				tokenCache
-			);
-		} catch (error) {
-			if (isAbortError(error)) {
-				this.setChatLoading(currentConv.id, false);
-				if (assistantMessage) {
-					const idx = conversationsStore.findMessageIndex(assistantMessage.id);
-					if (idx !== -1) {
-						const msg = conversationsStore.activeMessages[idx];
-						if (!msg.content.trim()) {
-							this.messageStatuses.set(assistantMessage.id, { type: 'cancelled' });
-						}
-					}
-				}
-				return;
-			}
-			logger.error('Failed to send message:', error);
-			this.setChatLoading(currentConv.id, false);
-			this.showErrorDialog(this.resolveErrorDialogState(error));
-		}
-	}
-
-	private async streamChatCompletion(
-		allMessages: DatabaseMessage[],
-		assistantMessage: DatabaseMessage,
-		onComplete?: (content: string) => Promise<void>,
-		onError?: (error: Error) => void,
-		modelOverride?: string | null,
-		tokenCache?: Map<string, string>
-	): Promise<void> {
-		let effectiveModel = modelOverride;
-
-		if (!effectiveModel) {
-			const conversationModel = this.getConversationModel(allMessages);
-			effectiveModel = selectedModelName() || conversationModel;
-		}
-
-		if (isRouterMode() && effectiveModel) {
-			if (!modelsStore.getModelProps(effectiveModel))
-				await modelsStore.fetchModelProps(effectiveModel);
-		}
-
-		// Mutable state for the current message being streamed
-		let currentMessageId = assistantMessage.id;
-		let streamedContent = '';
-		let streamedReasoningContent = '';
-		let resolvedModel: string | null = null;
-		let modelPersisted = false;
-		const convId = assistantMessage.convId;
-
-		const recordModel = (modelName: string | null | undefined, persistImmediately = true): void => {
-			if (!modelName) return;
-			const n = normalizeModelName(modelName);
-			if (!n || n === resolvedModel) return;
-			resolvedModel = n;
-			const idx = conversationsStore.findMessageIndex(currentMessageId);
-			conversationsStore.updateMessageAtIndex(idx, { model: n });
-			if (persistImmediately && !modelPersisted) {
-				modelPersisted = true;
-				DatabaseService.updateMessage(currentMessageId, { model: n }).catch(() => {
-					modelPersisted = false;
-					resolvedModel = null;
-				});
-			}
-		};
-
-		const updateStreamingUI = () => {
-			this.setChatStreaming(convId, streamedContent, currentMessageId);
-			const idx = conversationsStore.findMessageIndex(currentMessageId);
-			conversationsStore.updateMessageAtIndex(idx, {
-				content: streamedContent
-			});
-		};
-
-		const cleanupStreamingState = () => {
-			this.setStreamingActive(false);
-			this.setChatLoading(convId, false);
-			this.clearChatStreaming(convId);
-			this.setProcessingState(convId, null);
-			this.abortControllers.delete(convId);
-		};
-
-		this.setStreamingActive(true);
-		this.setActiveProcessingConversation(convId);
-		const abortController = this.getOrCreateAbortController(convId);
-
-		const streamCallbacks: ChatStreamCallbacks = {
-			onChunk: (chunk: string) => {
-				streamedContent += chunk;
-				updateStreamingUI();
-			},
-			onReasoningChunk: (chunk: string) => {
-				streamedReasoningContent += chunk;
-				// mark streaming state so a stop mid-thinking can persist the partial reasoning
-				this.setChatStreaming(convId, streamedContent, currentMessageId);
-				const idx = conversationsStore.findMessageIndex(currentMessageId);
-				conversationsStore.updateMessageAtIndex(idx, {
-					reasoningContent: streamedReasoningContent
-				});
-			},
-			onToolCallsStreaming: (toolCalls) => {
-				const idx = conversationsStore.findMessageIndex(currentMessageId);
-				conversationsStore.updateMessageAtIndex(idx, {
-					toolCalls: JSON.stringify(toolCalls)
-				});
-			},
-			onAttachments: (messageId: string, extras: DatabaseMessageExtra[]) => {
-				if (!extras.length) return;
-				const idx = conversationsStore.findMessageIndex(messageId);
-				if (idx === -1) return;
-				const msg = conversationsStore.activeMessages[idx];
-				const updatedExtras = [...(msg.extra || []), ...extras];
-				conversationsStore.updateMessageAtIndex(idx, { extra: updatedExtras });
-				DatabaseService.updateMessage(messageId, {
-					extra: updatedExtras
-				}).catch((err) => logger.error('Failed to update message extras:', err));
-			},
-			onModel: (modelName: string) => recordModel(modelName),
-			onTurnComplete: (intermediateTimings: ChatMessageTimings) => {
-				// Update the first assistant message with cumulative agentic timings
-				const idx = conversationsStore.findMessageIndex(assistantMessage.id);
-				conversationsStore.updateMessageAtIndex(idx, {
-					timings: intermediateTimings
-				});
-			},
-			onTimings: (timings?: ChatMessageTimings, promptProgress?: ChatMessagePromptProgress) => {
-				this.pushProcessingStateFromTimings(timings, promptProgress, convId);
-			},
-			onAssistantTurnComplete: async (
-				content: string,
-				reasoningContent: string | undefined,
-				timings: ChatMessageTimings | undefined,
-				toolCalls: import('$lib/types/api').ApiChatCompletionToolCall[] | undefined
-			): Promise<string> => {
-				await this.persistAssistantUpdate(
-					currentMessageId,
-					content,
-					reasoningContent,
-					toolCalls ? JSON.stringify(toolCalls) : '',
-					timings,
-					resolvedModel,
-					modelPersisted
-				);
-				await conversationsStore.updateCurrentNode(currentMessageId);
-				return currentMessageId;
-			},
-			createToolResultMessage: async (
-				toolCallId: string,
-				content: string,
-				extras?: DatabaseMessageExtra[]
-			) => {
-				const msg = await DatabaseService.createMessageBranch(
-					{
-						convId,
-						type: MessageType.TEXT,
-						role: MessageRole.TOOL,
-						content,
-						toolCallId,
-						timestamp: Date.now(),
-						toolCalls: '',
-						children: [],
-						extra: extras
-					},
-					currentMessageId
-				);
-				conversationsStore.addMessageToActive(msg);
-				await conversationsStore.updateCurrentNode(msg.id);
-				return msg;
-			},
-			createAssistantMessage: async () => {
-				// Reset streaming state for new message
-				streamedContent = '';
-				streamedReasoningContent = '';
-
-				const lastMsg =
-					conversationsStore.activeMessages[conversationsStore.activeMessages.length - 1];
-				const msg = await DatabaseService.createMessageBranch(
-					{
-						convId,
-						type: MessageType.TEXT,
-						role: MessageRole.ASSISTANT,
-						content: '',
-						timestamp: Date.now(),
-						toolCalls: '',
-						children: [],
-						model: resolvedModel
-					},
-					lastMsg.id
-				);
-				conversationsStore.addMessageToActive(msg);
-				currentMessageId = msg.id;
-				return msg;
-			},
-			onFlowComplete: (finalTimings?: ChatMessageTimings) => {
-				if (finalTimings) {
-					const idx = conversationsStore.findMessageIndex(assistantMessage.id);
-
-					conversationsStore.updateMessageAtIndex(idx, {
-						timings: finalTimings
-					});
-					DatabaseService.updateMessage(assistantMessage.id, {
-						timings: finalTimings
-					}).catch((err) => logger.error('Failed to update assistant message timings:', err));
-				}
-
-				cleanupStreamingState();
-				const steering = this.steeringRequests.get(convId);
-				if (steering) {
-					this.steeringRequests.delete(convId);
-					this.sendMessage(steering.content, steering.extras, 'followup').catch((err) =>
-						logger.error('Failed to send steering message:', err)
-					);
-				} else {
-					this.drainQueue(convId).catch((err) => logger.error('Failed to drain queue:', err));
-				}
-
-				if (onComplete) onComplete(streamedContent);
-				if (isRouterMode())
-					modelsStore
-						.fetchRouterModels()
-						.catch((err) => logger.error('Failed to fetch router models:', err));
-			},
-			onError: (error: Error) => {
-				this.setStreamingActive(false);
-				if (isAbortError(error)) {
-					cleanupStreamingState();
-					const idx = conversationsStore.findMessageIndex(assistantMessage.id);
-					if (idx !== -1) {
-						const msg = conversationsStore.activeMessages[idx];
-						if (!msg.content.trim()) {
-							this.messageStatuses.set(assistantMessage.id, { type: 'cancelled' });
-						}
-					}
-					const steering = this.steeringRequests.get(convId);
-					if (steering) {
-						this.steeringRequests.delete(convId);
-						this.sendMessage(steering.content, steering.extras, 'followup').catch((err) =>
-							logger.error('Failed to send steering message:', err)
-						);
-					}
-					return;
-				}
-				logger.error('Streaming error:', error);
-				cleanupStreamingState();
-				this.showErrorDialog(this.resolveErrorDialogState(error));
-				if (onError) onError(error);
-			}
-		};
-
-		const perChatOverrides = conversationsStore.activeConversation?.mcpServerOverrides;
-
-		const currentConfig = config();
-		let dispatchMessages: (DatabaseMessage | { role: MessageRole; content: string })[] =
-			allMessages;
-
-		if (tokenCache && tokenCache.size > 0) {
-			const expanded = await expandPathTokensInMessages(
-				allMessages.map((m) => ({ role: m.role as MessageRole, content: m.content })),
-				tokenCache
-			);
-			dispatchMessages = expanded as (DatabaseMessage | { role: MessageRole; content: string })[];
-		}
-
-		const folderMemory = conversationsStore.getFolderMemoryForConversation(convId);
-		if (folderMemory) {
-			const hasSystem = dispatchMessages.some((m) => m.role === MessageRole.SYSTEM);
-			if (hasSystem) {
-				dispatchMessages = dispatchMessages.map((msg) => {
-					if (msg.role === MessageRole.SYSTEM) {
-						const currentContent = 'content' in msg ? msg.content : '';
-						const injectedContent = currentContent
-							? `${currentContent}\n\n--- Folder Memory ---\n${folderMemory}`
-							: folderMemory;
-						return { ...msg, content: injectedContent };
-					}
-					return msg;
-				});
-			} else {
-				dispatchMessages = [
-					{ role: MessageRole.SYSTEM, content: `--- Folder Memory ---\n${folderMemory}` },
-					...dispatchMessages
-				];
-			}
-		}
-
-		const agenticConfig = agenticStore.getConfig(currentConfig, perChatOverrides);
-
-		if (agenticConfig.enabled) {
-			const agenticResult = await agenticStore.runAgenticFlow({
-				conversationId: convId,
-				messages: dispatchMessages as DatabaseMessage[],
-				options: {
-					...this.getApiOptions(),
-					...(effectiveModel ? { model: effectiveModel } : {})
-				},
-				callbacks: streamCallbacks,
-				signal: abortController.signal,
-				perChatOverrides
-			});
-			if (agenticResult.handled) return;
-		}
-
-		// Non-agentic path: direct streaming into the single assistant message
-		await ChatService.sendMessage(
-			dispatchMessages as DatabaseMessage[],
-			{
-				...this.getApiOptions(),
-				...(effectiveModel ? { model: effectiveModel } : {}),
-				stream: true,
-				onChunk: streamCallbacks.onChunk,
-				onReasoningChunk: streamCallbacks.onReasoningChunk,
-				onModel: streamCallbacks.onModel,
-				onTimings: streamCallbacks.onTimings,
-				onComplete: async (
-					finalContent?: string,
-					reasoningContent?: string,
-					timings?: ChatMessageTimings,
-					toolCalls?: string
-				) => {
-					const content = streamedContent || finalContent || '';
-					const reasoning = streamedReasoningContent || reasoningContent;
-					await this.persistAssistantUpdate(
-						currentMessageId,
-						content,
-						reasoning,
-						toolCalls || '',
-						timings,
-						resolvedModel,
-						modelPersisted
-					);
-					await conversationsStore.updateCurrentNode(currentMessageId);
-					cleanupStreamingState();
-					const steering = this.steeringRequests.get(convId);
-					if (steering) {
-						this.steeringRequests.delete(convId);
-						await this.sendMessage(steering.content, steering.extras, 'followup').catch((err) =>
-							logger.error('Failed to send steering message:', err)
-						);
-					} else {
-						await this.drainQueue(convId).catch((err) =>
-							logger.error('Failed to drain queue:', err)
-						);
-					}
-					if (onComplete) await onComplete(content);
-					if (isRouterMode())
-						modelsStore
-							.fetchRouterModels()
-							.catch((err) => logger.error('Failed to fetch router models:', err));
-				},
-				onError: streamCallbacks.onError
-			},
-			convId,
-			abortController.signal
-		);
+		return this.messageOps.sendMessage(content, extras, mode);
 	}
 
 	async stopGeneration(): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) return;
-		await this.stopGenerationForChat(activeConv.id);
+		return this.messageOps.stopGeneration();
 	}
+
 	async stopGenerationForChat(convId: string): Promise<void> {
-		const streamingState = this.getChatStreaming(convId);
-
-		// Abort the network request immediately so the upstream stops generating.
-		this.setStreamingActive(false);
-		this.abortRequest(convId);
-
-		// Persist whatever was already streamed using the captured state.
-		await this.savePartialResponseIfNeeded(convId, streamingState);
-
-		this.setChatLoading(convId, false);
-		this.clearChatStreaming(convId);
-		this.setProcessingState(convId, null);
-
-		// If a steering message is queued, start it now.
-		const steering = this.steeringRequests.get(convId);
-		if (steering) {
-			this.steeringRequests.delete(convId);
-			if (streamingState && !streamingState.response.trim()) {
-				this.messageStatuses.set(streamingState.messageId, { type: 'cancelled' });
-			}
-			this.sendMessage(steering.content, steering.extras, 'followup').catch((err) =>
-				logger.error('Failed to send steering message:', err)
-			);
-			return;
-		}
-
-		if (streamingState && !streamingState.response.trim()) {
-			this.messageStatuses.set(streamingState.messageId, { type: 'cancelled' });
-			return;
-		}
-		// Fallback: when streamingState is missing (e.g. agentic aborted before first chunk),
-		// find the most recent empty assistant message and mark it cancelled
-		if (!streamingState) {
-			const messages =
-				convId === conversationsStore.activeConversation?.id
-					? conversationsStore.activeMessages
-					: await conversationsStore.getConversationMessages(convId);
-			for (let i = messages.length - 1; i >= 0; i--) {
-				const msg = messages[i];
-				if (msg.role === MessageRole.ASSISTANT && !msg.content.trim()) {
-					this.messageStatuses.set(msg.id, { type: 'cancelled' });
-					break;
-				}
-			}
-		}
-	}
-	private async savePartialResponseIfNeeded(
-		convId?: string,
-		capturedStreamingState?: { response: string; messageId: string }
-	): Promise<void> {
-		const conversationId = convId || conversationsStore.activeConversation?.id;
-		if (!conversationId) return;
-		const streamingState = capturedStreamingState || this.getChatStreaming(conversationId);
-		if (!streamingState) return;
-		const messages =
-			conversationId === conversationsStore.activeConversation?.id
-				? conversationsStore.activeMessages
-				: await conversationsStore.getConversationMessages(conversationId);
-		if (!messages.length) return;
-		const lastMessage = messages[messages.length - 1];
-		if (lastMessage?.role !== MessageRole.ASSISTANT) return;
-
-		const partialContent = streamingState.response;
-		const partialReasoning = lastMessage.reasoningContent || '';
-
-		// nothing to persist when both content and reasoning are empty (e.g. stop before any token)
-		if (!partialContent.trim() && !partialReasoning.trim()) return;
-
-		try {
-			const updateData: {
-				content: string;
-				reasoningContent?: string;
-				timings?: ChatMessageTimings;
-			} = {
-				content: partialContent
-			};
-			if (partialReasoning) {
-				updateData.reasoningContent = partialReasoning;
-			}
-			const lastKnownState = this.getProcessingState(conversationId);
-			if (lastKnownState) {
-				updateData.timings = {
-					prompt_n: lastKnownState.promptTokens || 0,
-					prompt_ms: lastKnownState.promptMs,
-					predicted_n: lastKnownState.tokensDecoded || 0,
-					cache_n: lastKnownState.cacheTokens || 0,
-					predicted_ms:
-						lastKnownState.tokensPerSecond && lastKnownState.tokensDecoded
-							? (lastKnownState.tokensDecoded / lastKnownState.tokensPerSecond) * 1000
-							: undefined
-				};
-			}
-			await DatabaseService.updateMessage(lastMessage.id, updateData);
-			lastMessage.content = partialContent;
-			if (updateData.timings) lastMessage.timings = updateData.timings;
-		} catch (error) {
-			lastMessage.content = partialContent;
-			logger.error('Failed to save partial response:', error);
-		}
+		return this.messageOps.stopGenerationForChat(convId);
 	}
 
 	async updateMessage(messageId: string, newContent: string): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) return;
-		if (this.isChatLoadingInternal(activeConv.id)) await this.stopGeneration();
-		const result = this.getMessageByIdWithRole(messageId, MessageRole.USER);
-		if (!result) return;
-		const { message: messageToUpdate, index: messageIndex } = result;
-		const originalContent = messageToUpdate.content;
-		let assistantMessage: DatabaseMessage | undefined;
-		try {
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
-			const isFirstUserMessage = rootMessage && messageToUpdate.parent === rootMessage.id;
-			conversationsStore.updateMessageAtIndex(messageIndex, {
-				content: newContent
-			});
-			await DatabaseService.updateMessage(messageId, { content: newContent });
-			if (isFirstUserMessage && newContent.trim())
-				await conversationsStore.updateConversationTitleWithConfirmation(
-					activeConv.id,
-					generateConversationTitle(newContent, Boolean(config().titleGenerationUseFirstLine))
-				);
-			const messagesToRemove = conversationsStore.activeMessages.slice(messageIndex + 1);
-			for (const message of messagesToRemove) await DatabaseService.deleteMessage(message.id);
-			conversationsStore.sliceActiveMessages(messageIndex + 1);
-			conversationsStore.updateConversationTimestamp();
-			this.setChatLoading(activeConv.id, true);
-			this.clearChatStreaming(activeConv.id);
-			assistantMessage = await this.createAssistantMessage();
-			conversationsStore.addMessageToActive(assistantMessage);
-			await conversationsStore.updateCurrentNode(assistantMessage.id);
-			await this.streamChatCompletion(
-				conversationsStore.activeMessages.slice(0, -1),
-				assistantMessage,
-				undefined,
-				() => {
-					conversationsStore.updateMessageAtIndex(conversationsStore.findMessageIndex(messageId), {
-						content: originalContent
-					});
-				}
-			);
-		} catch (error) {
-			if (isAbortError(error)) {
-				if (assistantMessage) {
-					const idx = conversationsStore.findMessageIndex(assistantMessage.id);
-					if (idx !== -1) {
-						const msg = conversationsStore.activeMessages[idx];
-						if (!msg.content.trim()) {
-							this.messageStatuses.set(assistantMessage.id, { type: 'cancelled' });
-						}
-					}
-				}
-				return;
-			}
-			logger.error('Failed to update message:', error);
-			this.showErrorDialog(this.resolveErrorDialogState(error));
-		}
+		return this.messageOps.updateMessage(messageId, newContent);
 	}
 
 	async regenerateMessage(messageId: string): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
-		const result = this.getMessageByIdWithRole(messageId, MessageRole.ASSISTANT);
-		if (!result) return;
-		const { index: messageIndex } = result;
-		let assistantMessage: DatabaseMessage | undefined;
-		try {
-			const messagesToRemove = conversationsStore.activeMessages.slice(messageIndex);
-			for (const message of messagesToRemove) {
-				this.messageStatuses.delete(message.id);
-				await DatabaseService.deleteMessage(message.id);
-			}
-			conversationsStore.sliceActiveMessages(messageIndex);
-			conversationsStore.updateConversationTimestamp();
-			this.setChatLoading(activeConv.id, true);
-			this.clearChatStreaming(activeConv.id);
-			const parentMessageId =
-				conversationsStore.activeMessages.length > 0
-					? conversationsStore.activeMessages[conversationsStore.activeMessages.length - 1].id
-					: undefined;
-			assistantMessage = await this.createAssistantMessage(parentMessageId);
-			conversationsStore.addMessageToActive(assistantMessage);
-			await this.streamChatCompletion(
-				conversationsStore.activeMessages.slice(0, -1),
-				assistantMessage
-			);
-		} catch (error) {
-			if (isAbortError(error)) {
-				this.setChatLoading(activeConv?.id || '', false);
-				if (assistantMessage) {
-					const idx = conversationsStore.findMessageIndex(assistantMessage.id);
-					if (idx !== -1) {
-						const msg = conversationsStore.activeMessages[idx];
-						if (!msg.content.trim()) {
-							this.messageStatuses.set(assistantMessage.id, { type: 'cancelled' });
-						}
-					}
-				}
-				return;
-			}
-			logger.error('Failed to regenerate message:', error);
-			this.setChatLoading(activeConv?.id || '', false);
-			this.showErrorDialog(this.resolveErrorDialogState(error));
-		}
+		return this.messageOps.regenerateMessage(messageId);
 	}
 
 	async regenerateMessageWithBranching(messageId: string, modelOverride?: string): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
-		let newAssistantMessage: DatabaseMessage | undefined;
-		try {
-			const idx = conversationsStore.findMessageIndex(messageId);
-			if (idx === -1) return;
-			const msg = conversationsStore.activeMessages[idx];
-			if (msg.role !== MessageRole.ASSISTANT) return;
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const parentMessage = findMessageById(allMessages, msg.parent);
-			if (!parentMessage) return;
-
-			this.setChatLoading(activeConv.id, true);
-			this.clearChatStreaming(activeConv.id);
-
-			newAssistantMessage = await DatabaseService.createMessageBranch(
-				{
-					convId: msg.convId,
-					type: msg.type,
-					timestamp: Date.now(),
-					role: msg.role,
-					content: '',
-					toolCalls: '',
-					children: [],
-					model: null
-				},
-				parentMessage.id
-			);
-			if (!newAssistantMessage) return;
-
-			await conversationsStore.updateCurrentNode(newAssistantMessage.id);
-			conversationsStore.updateConversationTimestamp();
-			await conversationsStore.refreshActiveMessages();
-
-			const conversationPath = filterByLeafNodeId(
-				allMessages,
-				parentMessage.id,
-				false
-			) as DatabaseMessage[];
-
-			const modelToUse = modelOverride || selectedModelName() || msg.model || undefined;
-
-			await this.streamChatCompletion(
-				conversationPath,
-				newAssistantMessage,
-				undefined,
-				undefined,
-				modelToUse
-			);
-		} catch (error) {
-			if (isAbortError(error)) {
-				this.setChatLoading(activeConv?.id || '', false);
-				if (newAssistantMessage) {
-					const idx = conversationsStore.findMessageIndex(newAssistantMessage.id);
-					if (idx !== -1) {
-						const m = conversationsStore.activeMessages[idx];
-						if (!m.content.trim()) {
-							this.messageStatuses.set(newAssistantMessage.id, { type: 'cancelled' });
-						}
-					}
-				}
-				return;
-			}
-			logger.error('Failed to regenerate message with branching:', error);
-			this.setChatLoading(activeConv?.id || '', false);
-			this.showErrorDialog(this.resolveErrorDialogState(error));
-		}
+		return this.messageOps.regenerateMessageWithBranching(messageId, modelOverride);
 	}
 
 	async getDeletionInfo(messageId: string): Promise<{
@@ -1337,229 +263,15 @@ class ChatStore {
 		assistantMessages: number;
 		messageTypes: string[];
 	}> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) {
-			return { totalCount: 0, userMessages: 0, assistantMessages: 0, messageTypes: [] };
-		}
-		const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-		return MessageUtilsService.getDeletionInfo(
-			allMessages,
-			messageId,
-			findMessageById,
-			findDescendantMessages
-		);
+		return this.messageOps.getDeletionInfo(messageId);
 	}
 
 	async deleteMessage(messageId: string): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) return;
-		try {
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const messageToDelete = findMessageById(allMessages, messageId);
-
-			if (!messageToDelete) return;
-
-			const currentPath = filterByLeafNodeId(allMessages, activeConv.currNode || '', false);
-			const isInCurrentPath = currentPath.some((m) => m.id === messageId);
-
-			if (isInCurrentPath && messageToDelete.parent) {
-				const siblings = allMessages.filter(
-					(m) => m.parent === messageToDelete.parent && m.id !== messageId
-				);
-
-				if (siblings.length > 0) {
-					const latestSibling = siblings.reduce((latest, sibling) =>
-						sibling.timestamp > latest.timestamp ? sibling : latest
-					);
-
-					await conversationsStore.updateCurrentNode(findLeafNode(allMessages, latestSibling.id));
-				} else if (messageToDelete.parent) {
-					await conversationsStore.updateCurrentNode(
-						findLeafNode(allMessages, messageToDelete.parent)
-					);
-				}
-			}
-
-			await DatabaseService.deleteMessageCascading(activeConv.id, messageId);
-			await conversationsStore.refreshActiveMessages();
-
-			conversationsStore.updateConversationTimestamp();
-		} catch (error) {
-			logger.error('Failed to delete message:', error);
-		}
+		return this.messageOps.deleteMessage(messageId);
 	}
 
 	async continueAssistantMessage(messageId: string): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
-		const result = this.getMessageByIdWithRole(messageId, MessageRole.ASSISTANT);
-
-		if (!result) return;
-
-		const { message: msg, index: idx } = result;
-
-		try {
-			this.showErrorDialog(null);
-			this.setChatLoading(activeConv.id, true);
-			this.clearChatStreaming(activeConv.id);
-			this.clearMessageStatus(messageId);
-
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const dbMessage = findMessageById(allMessages, messageId);
-
-			if (!dbMessage) {
-				this.setChatLoading(activeConv.id, false);
-				return;
-			}
-
-			const originalContent = dbMessage.content;
-			const originalReasoning = dbMessage.reasoningContent || '';
-			const conversationContext = conversationsStore.activeMessages.slice(0, idx);
-			let contextWithContinue = [
-				...conversationContext,
-				{
-					role: MessageRole.ASSISTANT as const,
-					content: originalContent,
-					reasoning_content: originalReasoning || undefined
-				}
-			];
-
-			const folderMemory = conversationsStore.getFolderMemoryForConversation(activeConv.id);
-			if (folderMemory) {
-				const hasSystem = contextWithContinue.some((m) => m.role === MessageRole.SYSTEM);
-				if (hasSystem) {
-					contextWithContinue = contextWithContinue.map((msg) => {
-						if (msg.role === MessageRole.SYSTEM) {
-							const currentContent = 'content' in msg ? msg.content : '';
-							const injectedContent = currentContent
-								? `${currentContent}\n\n--- Folder Memory ---\n${folderMemory}`
-								: folderMemory;
-							return { ...msg, content: injectedContent };
-						}
-						return msg;
-					});
-				} else {
-					contextWithContinue = [
-						{
-							role: MessageRole.SYSTEM as const,
-							content: `--- Folder Memory ---\n${folderMemory}`
-						},
-						...contextWithContinue
-					];
-				}
-			}
-
-			let appendedContent = '';
-			let appendedReasoning = '';
-			let hasReceivedContent = false;
-
-			const updateStreamingContent = (fullContent: string) => {
-				this.setChatStreaming(msg.convId, fullContent, msg.id);
-				conversationsStore.updateMessageAtIndex(idx, { content: fullContent });
-			};
-
-			const abortController = this.getOrCreateAbortController(msg.convId);
-
-			await ChatService.sendMessage(
-				contextWithContinue,
-				{
-					...this.getApiOptions(),
-					continueFinalMessage: true,
-					onChunk: (chunk: string) => {
-						appendedContent += chunk;
-						hasReceivedContent = true;
-						updateStreamingContent(originalContent + appendedContent);
-					},
-					onReasoningChunk: (chunk: string) => {
-						appendedReasoning += chunk;
-						hasReceivedContent = true;
-						// mark streaming state so a stop mid-thinking can persist the partial reasoning
-						this.setChatStreaming(msg.convId, originalContent + appendedContent, msg.id);
-						conversationsStore.updateMessageAtIndex(idx, {
-							reasoningContent: originalReasoning + appendedReasoning
-						});
-					},
-					onTimings: (timings?: ChatMessageTimings, promptProgress?: ChatMessagePromptProgress) => {
-						this.pushProcessingStateFromTimings(timings, promptProgress, msg.convId);
-					},
-					onComplete: async (
-						finalContent?: string,
-						reasoningContent?: string,
-						timings?: ChatMessageTimings
-					) => {
-						const finalAppendedContent = hasReceivedContent ? appendedContent : finalContent || '';
-						const finalAppendedReasoning = hasReceivedContent
-							? appendedReasoning
-							: reasoningContent || '';
-						const fullContent = originalContent + finalAppendedContent;
-						const fullReasoning = originalReasoning + finalAppendedReasoning || undefined;
-
-						await DatabaseService.updateMessage(msg.id, {
-							content: fullContent,
-							reasoningContent: fullReasoning,
-							timestamp: Date.now(),
-							timings
-						});
-
-						conversationsStore.updateMessageAtIndex(idx, {
-							content: fullContent,
-							reasoningContent: fullReasoning,
-							timestamp: Date.now(),
-							timings
-						});
-
-						conversationsStore.updateConversationTimestamp();
-
-						this.setChatLoading(msg.convId, false);
-						this.clearChatStreaming(msg.convId);
-						this.setProcessingState(msg.convId, null);
-					},
-					onError: async (error: Error) => {
-						if (isAbortError(error)) {
-							if (hasReceivedContent && appendedContent) {
-								await DatabaseService.updateMessage(msg.id, {
-									content: originalContent + appendedContent,
-									reasoningContent: originalReasoning + appendedReasoning || undefined,
-									timestamp: Date.now()
-								});
-
-								conversationsStore.updateMessageAtIndex(idx, {
-									content: originalContent + appendedContent,
-									reasoningContent: originalReasoning + appendedReasoning || undefined,
-									timestamp: Date.now()
-								});
-							}
-
-							this.setChatLoading(msg.convId, false);
-							this.clearChatStreaming(msg.convId);
-							this.setProcessingState(msg.convId, null);
-
-							return;
-						}
-
-						logger.error('Continue generation error:', error);
-						conversationsStore.updateMessageAtIndex(idx, {
-							content: originalContent
-						});
-
-						await DatabaseService.updateMessage(msg.id, {
-							content: originalContent
-						});
-
-						this.setChatLoading(msg.convId, false);
-						this.clearChatStreaming(msg.convId);
-						this.setProcessingState(msg.convId, null);
-						this.showErrorDialog(this.resolveErrorDialogState(error));
-					}
-				},
-
-				msg.convId,
-				abortController.signal
-			);
-		} catch (error) {
-			if (!isAbortError(error)) logger.error('Failed to continue message:', error);
-			if (activeConv) this.setChatLoading(activeConv.id, false);
-		}
+		return this.messageOps.streamManager.continueAssistantMessage(messageId);
 	}
 
 	async editAssistantMessage(
@@ -1567,43 +279,7 @@ class ChatStore {
 		newContent: string,
 		shouldBranch: boolean
 	): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
-
-		const result = this.getMessageByIdWithRole(messageId, MessageRole.ASSISTANT);
-		if (!result) return;
-
-		const { message: msg, index: idx } = result;
-
-		try {
-			this.clearMessageStatus(messageId);
-			if (shouldBranch) {
-				const newMessage = await DatabaseService.createMessageBranch(
-					{
-						convId: msg.convId,
-						type: msg.type,
-						timestamp: Date.now(),
-						role: msg.role,
-						content: newContent,
-						toolCalls: msg.toolCalls || '',
-						children: [],
-						model: msg.model
-					},
-					msg.parent!
-				);
-
-				await conversationsStore.updateCurrentNode(newMessage.id);
-			} else {
-				await DatabaseService.updateMessage(msg.id, { content: newContent });
-				conversationsStore.updateMessageAtIndex(idx, { content: newContent });
-			}
-
-			conversationsStore.updateConversationTimestamp();
-
-			await conversationsStore.refreshActiveMessages();
-		} catch (error) {
-			logger.error('Failed to edit assistant message:', error);
-		}
+		return this.messageOps.editAssistantMessage(messageId, newContent, shouldBranch);
 	}
 
 	async editUserMessagePreserveResponses(
@@ -1611,38 +287,7 @@ class ChatStore {
 		newContent: string,
 		newExtras?: DatabaseMessageExtra[]
 	): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) return;
-
-		const result = this.getMessageByIdWithRole(messageId, MessageRole.USER);
-		if (!result) return;
-
-		const { message: msg, index: idx } = result;
-		try {
-			const updateData: Partial<DatabaseMessage> = { content: newContent };
-
-			if (newExtras !== undefined) updateData.extra = JSON.parse(JSON.stringify(newExtras));
-
-			await DatabaseService.updateMessage(messageId, updateData);
-
-			conversationsStore.updateMessageAtIndex(idx, updateData);
-
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
-
-			if (rootMessage && msg.parent === rootMessage.id && newContent.trim()) {
-				await conversationsStore.updateConversationTitleWithConfirmation(
-					activeConv.id,
-					newContent.trim()
-				);
-				// Clear cached auto tool selection when first user message is edited
-				agenticStore.clearAutoToolSelection();
-			}
-
-			conversationsStore.updateConversationTimestamp();
-		} catch (error) {
-			logger.error('Failed to edit user message:', error);
-		}
+		return this.messageOps.editUserMessagePreserveResponses(messageId, newContent, newExtras);
 	}
 
 	async editMessageWithBranching(
@@ -1650,154 +295,11 @@ class ChatStore {
 		newContent: string,
 		newExtras?: DatabaseMessageExtra[]
 	): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
-		let result = this.getMessageByIdWithRole(messageId, MessageRole.USER);
-		if (!result) result = this.getMessageByIdWithRole(messageId, MessageRole.SYSTEM);
-		if (!result) return;
-		const { message: msg, index: idx } = result;
-		try {
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
-			const isFirstUserMessage =
-				msg.role === MessageRole.USER && rootMessage && msg.parent === rootMessage.id;
-			const extrasToUse =
-				newExtras !== undefined
-					? JSON.parse(JSON.stringify(newExtras))
-					: msg.extra
-						? JSON.parse(JSON.stringify(msg.extra))
-						: undefined;
-
-			let messageIdForResponse: string;
-
-			const dbMsg = findMessageById(allMessages, msg.id);
-			const hasChildren = dbMsg ? dbMsg.children.length > 0 : msg.children.length > 0;
-
-			if (!hasChildren) {
-				// No responses after this message — update in place instead of branching
-				const updates: Partial<DatabaseMessage> = {
-					content: newContent,
-					timestamp: Date.now(),
-					extra: extrasToUse
-				};
-				await DatabaseService.updateMessage(msg.id, updates);
-				conversationsStore.updateMessageAtIndex(idx, updates);
-				messageIdForResponse = msg.id;
-			} else {
-				// Has children — create a new branch as sibling
-				const parentId = msg.parent || rootMessage?.id;
-				if (!parentId) return;
-				const newMessage = await DatabaseService.createMessageBranch(
-					{
-						convId: msg.convId,
-						type: msg.type,
-						timestamp: Date.now(),
-						role: msg.role,
-						content: newContent,
-						toolCalls: msg.toolCalls || '',
-						children: [],
-						extra: extrasToUse,
-						model: msg.model
-					},
-					parentId
-				);
-				await conversationsStore.updateCurrentNode(newMessage.id);
-				messageIdForResponse = newMessage.id;
-			}
-
-			conversationsStore.updateConversationTimestamp();
-			if (isFirstUserMessage && newContent.trim()) {
-				await conversationsStore.updateConversationTitleWithConfirmation(
-					activeConv.id,
-					generateConversationTitle(newContent, Boolean(config().titleGenerationUseFirstLine))
-				);
-				// Clear cached auto tool selection when first user message is edited
-				agenticStore.clearAutoToolSelection();
-			}
-			await conversationsStore.refreshActiveMessages();
-			if (msg.role === MessageRole.USER)
-				await this.generateResponseForMessage(messageIdForResponse);
-		} catch (error) {
-			logger.error('Failed to edit message with branching:', error);
-		}
+		return this.messageOps.editMessageWithBranching(messageId, newContent, newExtras);
 	}
 
-	private async generateResponseForMessage(userMessageId: string): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) return;
-
-		this.showErrorDialog(null);
-		this.setChatLoading(activeConv.id, true);
-		this.clearChatStreaming(activeConv.id);
-
-		let assistantMessage: DatabaseMessage | undefined;
-		try {
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const conversationPath = filterByLeafNodeId(
-				allMessages,
-				userMessageId,
-				false
-			) as DatabaseMessage[];
-			assistantMessage = await DatabaseService.createMessageBranch(
-				{
-					convId: activeConv.id,
-					type: MessageType.TEXT,
-					timestamp: Date.now(),
-					role: MessageRole.ASSISTANT,
-					content: '',
-					toolCalls: '',
-					children: [],
-					model: null
-				},
-				userMessageId
-			);
-			if (!assistantMessage) return;
-
-			conversationsStore.addMessageToActive(assistantMessage);
-
-			await this.streamChatCompletion(conversationPath, assistantMessage);
-		} catch (error) {
-			if (isAbortError(error)) {
-				this.setChatLoading(activeConv.id, false);
-				if (assistantMessage) {
-					const idx = conversationsStore.findMessageIndex(assistantMessage.id);
-					if (idx !== -1) {
-						const msg = conversationsStore.activeMessages[idx];
-						if (!msg.content.trim()) {
-							this.messageStatuses.set(assistantMessage.id, { type: 'cancelled' });
-						}
-					}
-				}
-				return;
-			}
-			logger.error('Failed to generate response:', error);
-			this.setChatLoading(activeConv.id, false);
-			this.showErrorDialog(this.resolveErrorDialogState(error));
-		}
-	}
-
-	private getContextTotal(): number | null {
-		const activeConvId = this.activeConversationId;
-		const activeState = activeConvId ? this.getProcessingState(activeConvId) : null;
-
-		if (activeState && typeof activeState.contextTotal === 'number' && activeState.contextTotal > 0)
-			return activeState.contextTotal;
-
-		if (isRouterMode()) {
-			const modelContextSize = selectedModelContextSize();
-
-			if (typeof modelContextSize === 'number' && modelContextSize > 0) {
-				return modelContextSize;
-			}
-		} else {
-			const propsContextSize = contextSize();
-
-			if (typeof propsContextSize === 'number' && propsContextSize > 0) {
-				return propsContextSize;
-			}
-		}
-
-		return null;
+	async compactSession(): Promise<void> {
+		return this.compactor.compactSession();
 	}
 
 	updateProcessingStateFromTimings(
@@ -1811,239 +313,39 @@ class ChatStore {
 		},
 		conversationId?: string
 	): void {
-		const processingState = this.parseTimingData(timingData);
-
-		if (processingState === null) {
-			logger.warn('Failed to parse timing data - skipping update');
-			return;
-		}
-
-		const targetId = conversationId || this.activeConversationId;
-		if (targetId) {
-			this.setProcessingState(targetId, processingState);
-		}
-	}
-
-	private parseTimingData(timingData: TimingData): ApiProcessingState {
-		const currentConfig = config();
-		const contextTotal = this.getContextTotal();
-		const outputTokensMax = currentConfig.max_tokens || -1;
-		const temperature = currentConfig.temperature ?? 0.8;
-		const topP = currentConfig.top_p ?? 0.95;
-
-		return ChatProcessingService.parseTimingData(timingData, {
-			contextTotal,
-			outputTokensMax,
-			temperature,
-			topP
-		});
-	}
-
-	restoreProcessingStateFromMessages(messages: DatabaseMessage[], conversationId: string): void {
-		for (let i = 0; i < messages.length; i++) {
-			const message = messages[i];
-			if (message.role === MessageRole.ASSISTANT && message.timings) {
-				const restoredState = this.parseTimingData(
-					ChatProcessingService.buildTimingDataFromMessage(message)
-				);
-				this.setProcessingState(conversationId, restoredState);
-				return;
-			}
-		}
-	}
-
-	getConversationModel(messages: DatabaseMessage[]): string | null {
-		return MessageUtilsService.getConversationModel(messages);
-	}
-
-	async compactSession(): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-		if (!activeConv) return;
-		if (this.isChatLoadingInternal(activeConv.id)) return;
-
-		const messages = conversationsStore.activeMessages;
-		if (messages.length < 2) return;
-
-		this.showErrorDialog(null);
-		this.setChatLoading(activeConv.id, true);
-		this.clearChatStreaming(activeConv.id);
-		loadingContext.setCompaction(true);
-
-		try {
-			const convId = activeConv.id;
-			const abortController = new AbortController();
-			this.abortControllers.set(convId, abortController);
-
-			try {
-				const allMessages = await conversationsStore.getConversationMessages(convId);
-				const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
-				if (!rootMessage) {
-					throw new Error('Root message not found');
-				}
-
-				const messagesToCompact = messages.filter((m) => m.id !== rootMessage.id);
-
-				const previousSummary = this.findPreviousCompactionSummary(allMessages);
-
-				const compactRequest = {
-					messages: messagesToCompact.map((m) => ({
-						role: m.role,
-						content: m.content || ''
-					})),
-					model: selectedModelName() || undefined,
-					previousSummary: previousSummary || undefined
-				};
-
-				const url = serverEndpointStore.getBaseUrl() || '';
-				if (!url) {
-					throw new Error('Server endpoint is not configured');
-				}
-
-				const response = await fetch(`${url}/compact`, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(compactRequest),
-					signal: abortController.signal
-				});
-
-				if (!response.ok) {
-					const errorData = await response.json().catch(() => ({}));
-					throw new Error(errorData.error || `Compact request failed: ${response.status}`);
-				}
-
-				const compactResult = (await response.json()) as CompactSessionResponse;
-
-				if (
-					typeof compactResult.summary !== 'string' ||
-					typeof compactResult.tokensSaved !== 'number'
-				) {
-					throw new Error('Invalid compact response from server');
-				}
-
-				// Persist the summary BEFORE deleting the old branch so we can recover on failure
-				const summaryMessage = await DatabaseService.createMessageBranch(
-					{
-						convId,
-						type: MessageType.TEXT,
-						role: MessageRole.ASSISTANT,
-						content: compactResult.summary,
-						timestamp: Date.now(),
-						toolCalls: '',
-						children: [],
-						model: selectedModelName() || null,
-						extra: [
-							{
-								type: AttachmentType.COMPACTION_SUMMARY,
-								name: 'compaction_summary',
-								tokensSaved: compactResult.tokensSaved
-							}
-						]
-					},
-					rootMessage.id
-				);
-
-				const firstChildOfRoot = messagesToCompact.find((m) => m.parent === rootMessage.id);
-
-				if (firstChildOfRoot) {
-					await DatabaseService.deleteMessageCascading(convId, firstChildOfRoot.id);
-				}
-
-				conversationsStore.addMessageToActive(summaryMessage);
-
-				await conversationsStore.refreshActiveMessages();
-				await conversationsStore.updateCurrentNode(summaryMessage.id);
-
-				conversationsStore.lastCompactionSummaryId = summaryMessage.id;
-				conversationsStore.lastCompactionTokensSaved = compactResult.tokensSaved;
-
-				this.setChatLoading(convId, false);
-				this.clearChatStreaming(convId);
-				this.setProcessingState(convId, null);
-				loadingContext.setCompaction(false);
-			} finally {
-				this.abortControllers.delete(convId);
-			}
-		} catch (error) {
-			if (isAbortError(error)) {
-				this.setChatLoading(activeConv.id, false);
-				loadingContext.setCompaction(false);
-				return;
-			}
-			logger.error('Failed to compact session:', error);
-			this.setChatLoading(activeConv.id, false);
-			loadingContext.setCompaction(false);
-			this.showErrorDialog(this.resolveErrorDialogState(error));
-		}
-	}
-
-	private findPreviousCompactionSummary(allMessages: DatabaseMessage[]): string | null {
-		return MessageUtilsService.findPreviousCompactionSummary(allMessages);
-	}
-
-	private async persistAssistantUpdate(
-		messageId: string,
-		content: string,
-		reasoning: string | undefined,
-		toolCalls: string,
-		timings: ChatMessageTimings | undefined,
-		model: string | null,
-		modelPersisted: boolean
-	): Promise<void> {
-		const updateData: Record<string, unknown> = {
-			content,
-			reasoningContent: reasoning || undefined,
-			toolCalls,
-			timings
-		};
-		if (model && !modelPersisted) updateData.model = model;
-
-		await DatabaseService.updateMessage(messageId, updateData);
-
-		const idx = conversationsStore.findMessageIndex(messageId);
-		const uiUpdate: Partial<DatabaseMessage> = {
-			content,
-			reasoningContent: reasoning || undefined,
-			toolCalls
-		};
-		if (timings) uiUpdate.timings = timings;
-		if (model) uiUpdate.model = model;
-		conversationsStore.updateMessageAtIndex(idx, uiUpdate);
-	}
-
-	private pushProcessingStateFromTimings(
-		timings: ChatMessageTimings | undefined,
-		promptProgress: ChatMessagePromptProgress | undefined,
-		conversationId: string
-	): void {
-		this.updateProcessingStateFromTimings(
-			ChatProcessingService.buildTimingDataFromMessageTimings(timings, promptProgress),
+		return this.messageOps.streamManager.updateProcessingStateFromTimings(
+			timingData,
 			conversationId
 		);
 	}
 
-	private getApiOptions(): Record<string, unknown> {
-		return ChatApiOptionsService.buildApiOptions({
-			config: config(),
-			modelName: selectedModelName()
-		});
+	restoreProcessingStateFromMessages(messages: DatabaseMessage[], conversationId: string): void {
+		return this.messageOps.streamManager.restoreProcessingStateFromMessages(
+			messages,
+			conversationId
+		);
+	}
+
+	getConversationModel(messages: DatabaseMessage[]): string | null {
+		return this.messageOps.streamManager.getConversationModel(messages);
 	}
 }
 
 export const chatStore = new ChatStore();
 
-export const activeProcessingState = () => chatStore.activeProcessingState;
-export const currentResponse = () => chatStore.currentResponse;
-export const errorDialog = () => chatStore.errorDialogState;
-export const getAddFilesHandler = () => chatStore.getAddFilesHandler();
-export const getAllLoadingChats = () => chatStore.getAllLoadingChats();
-export const getAllStreamingChats = () => chatStore.getAllStreamingChats();
-export const getChatStreaming = (convId: string) => chatStore.getChatStreamingPublic(convId);
-export const isChatLoading = (convId: string) => chatStore.isChatLoadingPublic(convId);
-export const isChatStreaming = () => chatStore.isStreaming();
-export const isEditing = () => chatStore.isEditing();
-export const isLoading = () => chatStore.isLoading;
-export const getMessageQueueLength = (convId: string) => chatStore.getMessageQueueLength(convId);
-export const hasQueuedMessages = (convId: string) => chatStore.hasQueuedMessages(convId);
-export const hasSteeringRequest = (convId: string) => chatStore.hasSteeringRequest(convId);
-export const pendingEditMessageId = () => chatStore.pendingEditMessageId;
-export const getMessageStatus = (messageId: string) => chatStore.getMessageStatus(messageId);
+export const activeProcessingState = () => chatStore.state.activeProcessingState;
+export const currentResponse = () => chatStore.state.currentResponse;
+export const errorDialog = () => chatStore.state.errorDialogState;
+export const getAddFilesHandler = () => chatStore.state.getAddFilesHandler();
+export const getAllLoadingChats = () => chatStore.state.getAllLoadingChats();
+export const getAllStreamingChats = () => chatStore.state.getAllStreamingChats();
+export const getChatStreaming = (convId: string) => chatStore.state.getChatStreamingPublic(convId);
+export const isChatLoading = (convId: string) => chatStore.state.isChatLoadingPublic(convId);
+export const isChatStreaming = () => chatStore.state.isStreaming();
+export const isEditing = () => chatStore.state.isEditing();
+export const isLoading = () => chatStore.state.isLoading;
+export const getMessageQueueLength = (convId: string) => chatStore.queue.getLength(convId);
+export const hasQueuedMessages = (convId: string) => chatStore.queue.hasItems(convId);
+export const hasSteeringRequest = (convId: string) => chatStore.queue.hasSteeringRequest(convId);
+export const pendingEditMessageId = () => chatStore.state.pendingEditMessageId;
+export const getMessageStatus = (messageId: string) => chatStore.state.getMessageStatus(messageId);

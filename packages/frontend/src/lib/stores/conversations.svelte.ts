@@ -56,7 +56,10 @@ import {
 	MULTIPLE_UNDERSCORE_REGEX,
 	MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY
 } from '$lib/constants';
+import { persisted } from '$lib/stores/persisted.svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+
+const mcpDefaults = persisted<McpServerOverride[]>(MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY, []);
 
 export interface ConversationTreeItem {
 	conversation: DatabaseConversation;
@@ -110,32 +113,16 @@ class ConversationsStore {
 
 	/** Load MCP default overrides from localStorage */
 	private static loadMcpDefaults(): McpServerOverride[] {
-		if (typeof globalThis.localStorage === 'undefined') return [];
-		try {
-			const raw = localStorage.getItem(MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY);
-			if (!raw) return [];
-			const parsed = JSON.parse(raw);
-			if (!Array.isArray(parsed)) return [];
-			return parsed.filter(
-				(o: unknown) => typeof o === 'object' && o !== null && 'serverId' in o && 'enabled' in o
-			) as McpServerOverride[];
-		} catch {
-			return [];
-		}
+		return Array.isArray(mcpDefaults.value) ? mcpDefaults.value : [];
 	}
 
 	/** Persist MCP default overrides to localStorage */
 	private saveMcpDefaults(): void {
-		if (typeof globalThis.localStorage === 'undefined') return;
 		const plain = this.pendingMcpServerOverrides.map((o) => ({
 			serverId: o.serverId,
 			enabled: o.enabled
 		}));
-		if (plain.length > 0) {
-			localStorage.setItem(MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY, JSON.stringify(plain));
-		} else {
-			localStorage.removeItem(MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY);
-		}
+		mcpDefaults.value = plain;
 	}
 
 	/** Callback for title update confirmation dialog */

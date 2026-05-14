@@ -1,4 +1,7 @@
 import { browser } from '$app/environment';
+import { createModuleLogger } from '$lib/utils/logger';
+
+const log = createModuleLogger('persisted');
 
 type PersistedValue<T> = {
 	get value(): T;
@@ -16,7 +19,7 @@ export function persisted<T>(key: string, initialValue: T): PersistedValue<T> {
 				value = JSON.parse(stored) as T;
 			}
 		} catch (error) {
-			console.warn(`Failed to load ${key}:`, error);
+			log.warn(`Failed to load ${key}:`, error);
 		}
 	}
 
@@ -33,7 +36,7 @@ export function persisted<T>(key: string, initialValue: T): PersistedValue<T> {
 
 			localStorage.setItem(key, JSON.stringify(next));
 		} catch (error) {
-			console.warn(`Failed to persist ${key}:`, error);
+			log.warn(`Failed to persist ${key}:`, error);
 		}
 	};
 

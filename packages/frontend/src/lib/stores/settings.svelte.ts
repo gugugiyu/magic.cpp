@@ -37,7 +37,11 @@ import {
 	SETTING_CONFIG_DEFAULT,
 	USER_OVERRIDES_LOCALSTORAGE_KEY
 } from '$lib/constants';
+import { persisted } from '$lib/stores/persisted.svelte';
 import { ParameterSyncService } from '$lib/services/parameter-sync.service';
+
+const configPersisted = persisted<Partial<SettingsConfigType>>(CONFIG_LOCALSTORAGE_KEY, {});
+const userOverridesPersisted = persisted<string[]>(USER_OVERRIDES_LOCALSTORAGE_KEY, []);
 import { serverStore } from '$lib/stores/server.svelte';
 import { builtinToolFields } from '$lib/enums/builtin-tools';
 import {
@@ -110,27 +114,8 @@ class SettingsStore {
 	 */
 	private loadConfig() {
 		if (!browser) return;
-
-		try {
-			const storedConfigRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
-			const savedVal = JSON.parse(storedConfigRaw || '{}');
-
-			// Merge with defaults to prevent breaking changes
-			this.config = {
-				...SETTING_CONFIG_DEFAULT,
-				...savedVal
-			};
-
-			// Load user overrides
-			const savedOverrides = JSON.parse(
-				localStorage.getItem(USER_OVERRIDES_LOCALSTORAGE_KEY) || '[]'
-			);
-			this.userOverrides = new Set(savedOverrides);
-		} catch (error) {
-			console.warn('Failed to parse config from localStorage, using defaults:', error);
-			this.config = { ...SETTING_CONFIG_DEFAULT };
-			this.userOverrides = new Set();
-		}
+		this.config = { ...SETTING_CONFIG_DEFAULT, ...configPersisted.value };
+		this.userOverrides = new Set(userOverridesPersisted.value);
 	}
 
 	/**
@@ -202,17 +187,8 @@ class SettingsStore {
 	 */
 	private saveConfig() {
 		if (!browser) return;
-
-		try {
-			localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(this.config));
-
-			localStorage.setItem(
-				USER_OVERRIDES_LOCALSTORAGE_KEY,
-				JSON.stringify(Array.from(this.userOverrides))
-			);
-		} catch (error) {
-			console.error('Failed to save config to localStorage:', error);
-		}
+		configPersisted.value = this.config;
+		userOverridesPersisted.value = Array.from(this.userOverrides);
 	}
 
 	/**

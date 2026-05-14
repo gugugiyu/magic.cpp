@@ -1,5 +1,5 @@
-import { browser } from '$app/environment';
 import { SERVER_ENDPOINT_LOCALSTORAGE_KEY } from '$lib/constants';
+import { persisted } from '$lib/stores/persisted.svelte';
 
 export interface ServerEndpointConfig {
 	baseUrl: string;
@@ -13,40 +13,24 @@ const DEFAULT_CONFIG: ServerEndpointConfig = {
 	isDefault: true
 };
 
+const endpointPersisted = persisted<ServerEndpointConfig>(
+	SERVER_ENDPOINT_LOCALSTORAGE_KEY,
+	DEFAULT_CONFIG
+);
+
 class ServerEndpointStore {
 	#config = $state<ServerEndpointConfig>(this.loadFromStorage());
 
 	private loadFromStorage(): ServerEndpointConfig {
-		if (!browser) {
-			return DEFAULT_CONFIG;
+		const stored = endpointPersisted.value;
+		if (stored.baseUrl && typeof stored.isDefault === 'boolean') {
+			return stored;
 		}
-
-		try {
-			const stored = localStorage.getItem(SERVER_ENDPOINT_LOCALSTORAGE_KEY);
-
-			if (stored !== null) {
-				const parsed = JSON.parse(stored) as ServerEndpointConfig;
-				if (parsed.baseUrl && typeof parsed.isDefault === 'boolean') {
-					return parsed;
-				}
-			}
-		} catch (error) {
-			console.warn('Failed to load server endpoint config:', error);
-		}
-
 		return DEFAULT_CONFIG;
 	}
 
 	private saveToStorage(config: ServerEndpointConfig): void {
-		if (!browser) {
-			return;
-		}
-
-		try {
-			localStorage.setItem(SERVER_ENDPOINT_LOCALSTORAGE_KEY, JSON.stringify(config));
-		} catch (error) {
-			console.warn('Failed to save server endpoint config:', error);
-		}
+		endpointPersisted.value = config;
 	}
 
 	get config(): ServerEndpointConfig {

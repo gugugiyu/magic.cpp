@@ -13,8 +13,13 @@
  * Same model ID always resolves the same override regardless of endpoint.
  */
 
-import { browser } from '$app/environment';
 import { MODEL_CAPABILITIES_LOCALSTORAGE_KEY } from '$lib/constants';
+import { persisted } from '$lib/stores/persisted.svelte';
+
+const capabilitiesPersisted = persisted<ModelCapabilitiesMap>(
+	MODEL_CAPABILITIES_LOCALSTORAGE_KEY,
+	{}
+);
 
 export interface ModelCapabilityOverride {
 	/** Explicitly disable tool-calling for this model. `undefined` = enabled (default). */
@@ -28,26 +33,10 @@ export interface ModelCapabilityOverride {
 type ModelCapabilitiesMap = Record<string, ModelCapabilityOverride>;
 
 class ModelCapabilityStore {
-	#overrides = $state<ModelCapabilitiesMap>(this.#loadFromStorage());
-
-	#loadFromStorage(): ModelCapabilitiesMap {
-		if (!browser) return {};
-		try {
-			const stored = localStorage.getItem(MODEL_CAPABILITIES_LOCALSTORAGE_KEY);
-			if (stored) return JSON.parse(stored) as ModelCapabilitiesMap;
-		} catch {
-			// ignore
-		}
-		return {};
-	}
+	#overrides = $state<ModelCapabilitiesMap>(capabilitiesPersisted.value);
 
 	#saveToStorage(): void {
-		if (!browser) return;
-		try {
-			localStorage.setItem(MODEL_CAPABILITIES_LOCALSTORAGE_KEY, JSON.stringify(this.#overrides));
-		} catch {
-			// ignore
-		}
+		capabilitiesPersisted.value = this.#overrides;
 	}
 
 	getOverride(modelId: string): ModelCapabilityOverride {

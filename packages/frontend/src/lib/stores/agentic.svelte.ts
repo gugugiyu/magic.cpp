@@ -56,8 +56,8 @@ import type {
 	McpServerOverride,
 	OpenAIToolDefinition
 } from '$lib/types';
-import { browser } from '$app/environment';
 import { TOOL_REFRESH_TOOL_LIST } from '@shared/constants/prompts-and-tools';
+import { persisted } from '$lib/stores/persisted.svelte';
 import type {
 	AgenticMessage,
 	AgenticToolCallList,
@@ -75,6 +75,11 @@ import type {
 import type { DatabaseMessage, DatabaseMessageExtra } from '$lib/types/database';
 
 const logger = createModuleLogger('agenticStore');
+
+const autoToolsPersisted = persisted<{ tools: string[] } | null>(
+	AUTO_TOOL_SELECTION_TOOLS_KEY,
+	null
+);
 
 // ─── Auto tool selection state (global, persisted to localStorage) ───────────
 
@@ -176,7 +181,7 @@ class AgenticStore {
 	/** Whether an auto-selection API call is currently in flight. */
 	private _isAutoSelecting = $state(false);
 	/** The globally auto-selected tool names (empty = not yet selected). */
-	private _autoSelectedTools = $state<string[]>([]);
+	private _autoSelectedTools = $state<string[]>(autoToolsPersisted.value?.tools ?? []);
 	/** Error message from the last auto-selection attempt. */
 	private _autoSelectionError = $state<string | null>(null);
 
@@ -255,25 +260,6 @@ class AgenticStore {
 
 	// ─── Auto tool selection state (global, persisted to localStorage) ───
 
-	constructor() {
-		this.loadAutoToolSelectionFromStorage();
-	}
-
-	private loadAutoToolSelectionFromStorage(): void {
-		if (!browser) return;
-		try {
-			const stored = localStorage.getItem(AUTO_TOOL_SELECTION_TOOLS_KEY);
-			if (stored) {
-				const parsed = JSON.parse(stored) as { tools: string[] };
-				if (Array.isArray(parsed.tools)) {
-					this._autoSelectedTools = parsed.tools;
-				}
-			}
-		} catch {
-			/* ignore */
-		}
-	}
-
 	isAutoSelectingTools(): boolean {
 		return this._isAutoSelecting;
 	}
@@ -312,13 +298,7 @@ class AgenticStore {
 		this._isAutoSelecting = false;
 		this._autoSelectedTools = [];
 		this._autoSelectionError = null;
-		if (browser) {
-			try {
-				localStorage.removeItem(AUTO_TOOL_SELECTION_TOOLS_KEY);
-			} catch {
-				/* ignore */
-			}
-		}
+		autoToolsPersisted.value = null;
 	}
 
 	clearAllAutoToolSelection(): void {
@@ -326,15 +306,7 @@ class AgenticStore {
 	}
 
 	private persistAutoToolSelection(): void {
-		if (!browser) return;
-		try {
-			localStorage.setItem(
-				AUTO_TOOL_SELECTION_TOOLS_KEY,
-				JSON.stringify({ tools: this._autoSelectedTools })
-			);
-		} catch {
-			/* ignore */
-		}
+		autoToolsPersisted.value = { tools: this._autoSelectedTools };
 	}
 
 	getConfig(

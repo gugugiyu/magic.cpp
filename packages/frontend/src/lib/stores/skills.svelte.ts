@@ -10,9 +10,11 @@
  * available for discovery via `list_skill()` and reading via `read_skill()`.
  */
 
-import { browser } from '$app/environment';
 import { SKILLS_LOCALSTORAGE_KEY } from '$lib/constants';
+import { persisted } from '$lib/stores/persisted.svelte';
 import { SkillService } from '$lib/services/skill.service';
+
+const skillStatesPersisted = persisted<Record<string, SkillState>>(SKILLS_LOCALSTORAGE_KEY, {});
 import type { SkillDefinition, SkillListEntry } from '@shared/types/skills';
 
 interface SkillState {
@@ -22,7 +24,7 @@ interface SkillState {
 
 class SkillsStore {
 	#skills = $state<SkillDefinition[]>([]);
-	#skillStates = $state<Record<string, SkillState>>(this.loadSkillStates());
+	#skillStates = $state<Record<string, SkillState>>(skillStatesPersisted.value);
 	#isLoading = $state(false);
 	#error = $state<string | null>(null);
 	#loadRequestId = 0;
@@ -31,27 +33,11 @@ class SkillsStore {
 	// ─── LocalStorage persistence ──────────────────────────────────────
 
 	private loadSkillStates(): Record<string, SkillState> {
-		if (!browser) return {};
-
-		try {
-			const stored = localStorage.getItem(SKILLS_LOCALSTORAGE_KEY);
-			if (stored) {
-				return JSON.parse(stored) as Record<string, SkillState>;
-			}
-		} catch (err) {
-			console.warn('[skillsStore] Failed to load skill states:', err);
-		}
-		return {};
+		return skillStatesPersisted.value;
 	}
 
 	private saveSkillStates(): void {
-		if (!browser) return;
-
-		try {
-			localStorage.setItem(SKILLS_LOCALSTORAGE_KEY, JSON.stringify(this.#skillStates));
-		} catch (err) {
-			console.warn('[skillsStore] Failed to save skill states:', err);
-		}
+		skillStatesPersisted.value = this.#skillStates;
 	}
 
 	// ─── Reactive getters ─────────────────────────────────────────────

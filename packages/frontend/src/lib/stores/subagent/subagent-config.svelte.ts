@@ -8,8 +8,8 @@
  * the main llama.cpp server with the subagent endpoint.
  */
 
-import { browser } from '$app/environment';
 import { SUBAGENT_CONFIG_LOCALSTORAGE_KEY } from '$lib/constants';
+import { persisted } from '$lib/stores/persisted.svelte';
 import type { ModelOption } from '$lib/types/models';
 
 export interface SubagentConfig {
@@ -26,37 +26,20 @@ const DEFAULT_CONFIG: SubagentConfig = {
 	summarizeEnabled: false
 };
 
+const subagentConfigPersisted = persisted<SubagentConfig>(
+	SUBAGENT_CONFIG_LOCALSTORAGE_KEY,
+	DEFAULT_CONFIG
+);
+
 class SubagentConfigStore {
 	#config = $state<SubagentConfig>(this.loadFromStorage());
 
 	private loadFromStorage(): SubagentConfig {
-		if (!browser) {
-			return DEFAULT_CONFIG;
-		}
-
-		try {
-			const stored = localStorage.getItem(SUBAGENT_CONFIG_LOCALSTORAGE_KEY);
-			if (stored !== null) {
-				const parsed = JSON.parse(stored) as SubagentConfig;
-				return { ...DEFAULT_CONFIG, ...parsed };
-			}
-		} catch (error) {
-			console.warn('Failed to load subagent config:', error);
-		}
-
-		return DEFAULT_CONFIG;
+		return { ...DEFAULT_CONFIG, ...subagentConfigPersisted.value };
 	}
 
 	private saveToStorage(config: SubagentConfig): void {
-		if (!browser) {
-			return;
-		}
-
-		try {
-			localStorage.setItem(SUBAGENT_CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
-		} catch (error) {
-			console.warn('Failed to save subagent config:', error);
-		}
+		subagentConfigPersisted.value = config;
 	}
 
 	get config(): SubagentConfig {

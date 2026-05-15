@@ -163,7 +163,8 @@ export const RouteHandlers = {
 	loadModel: 'loadModel',
 	unloadModel: 'unloadModel',
 	handleCorsProxy: 'handleCorsProxy',
-	handleHealth: 'handleHealth'
+	handleHealth: 'handleHealth',
+	handleProps: 'handleProps'
 } as const;
 
 export type RouteHandlerKey = (typeof RouteHandlers)[keyof typeof RouteHandlers];

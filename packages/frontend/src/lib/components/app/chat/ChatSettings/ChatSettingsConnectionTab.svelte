@@ -12,12 +12,7 @@
 		isUsingDefaultEndpoint
 	} from '$lib/services/server-endpoint.service';
 	import { modelsStore, modelOptions, selectedModelId } from '$lib/stores/models.svelte';
-	import {
-		serverStore,
-		serverError,
-		serverLoading,
-		serverRetryAttempt
-	} from '$lib/stores/connection';
+	import { serverStore, serverError } from '$lib/stores/connection';
 	import { subagentConfigStore } from '$lib/stores/subagent';
 	import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
 	import { toast } from 'svelte-sonner';
@@ -37,16 +32,6 @@
 	let isRefreshing = $state(false);
 	let activeModelId = $derived(selectedModelId());
 	let dismissedError = $state<string | null>(null);
-
-	// ─── Connection health polling ────────────────────────────────────────────
-	$effect(() => {
-		const interval = setInterval(() => {
-			if (document.visibilityState === 'visible') {
-				serverStore.fetch();
-			}
-		}, 5000);
-		return () => clearInterval(interval);
-	});
 
 	$effect(() => {
 		if (!serverError()) {
@@ -194,11 +179,6 @@
 					Using custom endpoint
 				{/if}
 			</p>
-			{#if serverLoading()}
-				<span class="animate-pulse text-xs text-info">
-					Connecting… attempt {serverRetryAttempt() + 1}/3
-				</span>
-			{/if}
 		</div>
 	</div>
 

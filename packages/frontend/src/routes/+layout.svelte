@@ -123,6 +123,20 @@
 		}
 	});
 
+	// Background health polling every 15s when the page is visible.
+	// Keeps connection state fresh for all dependent stores and UI components
+	// without requiring the Settings tab to be mounted.
+	$effect(() => {
+		const interval = setInterval(() => {
+			if (document.visibilityState === 'visible') {
+				untrack(() => {
+					serverStore.fetch(true);
+				});
+			}
+		}, 15000);
+		return () => clearInterval(interval);
+	});
+
 	// Sync settings when server props are loaded
 	$effect(() => {
 		const serverProps = serverStore.props;

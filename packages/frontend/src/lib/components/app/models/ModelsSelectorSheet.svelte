@@ -12,7 +12,7 @@
 		selectedModelName,
 		singleModelName
 	} from '$lib/stores/models.svelte';
-	import { isRouterMode } from '$lib/stores/server.svelte';
+	import { isRouterMode } from '$lib/stores/connection';
 	import {
 		DialogModelInformation,
 		ModelsSelectorList,

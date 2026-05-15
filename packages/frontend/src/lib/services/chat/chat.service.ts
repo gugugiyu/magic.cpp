@@ -9,7 +9,7 @@ import {
 	sanitizeToolName,
 	ApiError
 } from '$lib/utils';
-import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+import { serverEndpointStore } from '$lib/services/server-endpoint.service';
 import { settingsStore } from '$lib/stores/settings.svelte';
 import {
 	ATTACHMENT_LABEL_PDF_FILE,

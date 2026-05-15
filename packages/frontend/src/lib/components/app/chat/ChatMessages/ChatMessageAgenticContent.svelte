@@ -42,7 +42,7 @@
 	import { DatabaseService } from '$lib/services/database.service';
 	import { conversationsStore } from '$lib/stores/conversations.svelte';
 	import { runCommandSessionStore } from '$lib/stores/run-command-session.svelte';
-	import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+	import { serverEndpointStore } from '$lib/services/server-endpoint.service';
 	import { onDestroy } from 'svelte';
 
 	interface Props {

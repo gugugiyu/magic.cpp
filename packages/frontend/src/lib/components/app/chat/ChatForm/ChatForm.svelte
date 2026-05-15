@@ -30,7 +30,7 @@
 	} from '$lib/enums';
 	import { config } from '$lib/stores/settings.svelte';
 	import { selectedModelId, modelsStore } from '$lib/stores/models.svelte';
-	import { isRouterMode } from '$lib/stores/server.svelte';
+	import { isRouterMode } from '$lib/stores/connection';
 	import { chatStore } from '$lib/stores/chat.svelte';
 	import { agenticStore } from '$lib/stores/agentic.svelte';
 	import { mcpStore } from '$lib/stores/mcp.svelte';

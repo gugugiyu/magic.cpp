@@ -12,7 +12,7 @@
 import { browser } from '$app/environment';
 import { SESSION_COMMANDS_LOCALSTORAGE_KEY } from '$lib/constants';
 import { persisted } from '$lib/stores/persisted.svelte';
-import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+import { serverEndpointStore } from '$lib/services/server-endpoint.service';
 
 const approvedCommandsPersisted = persisted<string[]>(SESSION_COMMANDS_LOCALSTORAGE_KEY, []);
 

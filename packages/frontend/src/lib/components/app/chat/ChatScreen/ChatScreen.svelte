@@ -36,7 +36,7 @@
 		serverError,
 		serverStore,
 		isCompatibilityMode
-	} from '$lib/stores/server.svelte';
+	} from '$lib/stores/connection';
 	import { modelsStore } from '$lib/stores/models.svelte';
 	import { presetsStore } from '$lib/stores/presets.svelte';
 	import { filesystemStore } from '$lib/stores/filesystem.svelte.js';

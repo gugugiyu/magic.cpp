@@ -6,7 +6,7 @@ import { isAbortError } from '$lib/utils';
 import { MessageRole, MessageType, AttachmentType } from '$lib/enums';
 import type { DatabaseMessage } from '$lib/types';
 import type { CompactSessionResponse } from '$lib/types/compact';
-import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+import { serverEndpointStore } from '$lib/services/server-endpoint.service';
 import { loadingContext } from '$lib/stores/loading-context.svelte';
 import { createModuleLogger } from '$lib/utils/logger';
 import type { ChatStateManager } from './chat-state.svelte';

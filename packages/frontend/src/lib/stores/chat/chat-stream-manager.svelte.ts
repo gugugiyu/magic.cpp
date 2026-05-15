@@ -6,7 +6,7 @@ import type { TimingData } from '$lib/services/chat/chat-processing.service';
 import { conversationsStore } from '$lib/stores/conversations.svelte';
 import { config } from '$lib/stores/settings.svelte';
 import { agenticStore } from '$lib/stores/agentic.svelte';
-import { contextSize, isRouterMode } from '$lib/stores/server.svelte';
+import { contextSize, isRouterMode } from '$lib/stores/connection';
 import {
 	selectedModelName,
 	modelsStore,

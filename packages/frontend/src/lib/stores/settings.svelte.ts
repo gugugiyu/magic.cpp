@@ -42,7 +42,7 @@ import { ParameterSyncService } from '$lib/services/parameter-sync.service';
 
 const configPersisted = persisted<Partial<SettingsConfigType>>(CONFIG_LOCALSTORAGE_KEY, {});
 const userOverridesPersisted = persisted<string[]>(USER_OVERRIDES_LOCALSTORAGE_KEY, []);
-import { serverStore } from '$lib/stores/server.svelte';
+import { serverStore } from '$lib/stores/connection';
 import { builtinToolFields } from '$lib/enums/builtin-tools';
 import {
 	configToParameterRecord,

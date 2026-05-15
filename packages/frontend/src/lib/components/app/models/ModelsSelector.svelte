@@ -14,7 +14,7 @@
 		singleModelName
 	} from '$lib/stores/models.svelte';
 	import { KeyboardKey } from '$lib/enums';
-	import { isRouterMode } from '$lib/stores/server.svelte';
+	import { isRouterMode } from '$lib/stores/connection';
 	import {
 		DialogModelInformation,
 		DropdownMenuSearchable,

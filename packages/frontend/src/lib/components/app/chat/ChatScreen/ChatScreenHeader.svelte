@@ -9,7 +9,7 @@
 	import { subagentConfigStore, subagentDialogStore } from '$lib/stores/subagent';
 	import { config } from '$lib/stores/settings.svelte';
 	import { activeConversation } from '$lib/stores/conversations.svelte';
-	import { poolStatusStore } from '$lib/stores/pool-status.svelte';
+	import { poolStatusStore } from '$lib/stores/connection';
 	import { goto } from '$app/navigation';
 
 	const sidebar = useSidebar();

@@ -11,7 +11,7 @@
 	import { conversationsStore, activeMessages } from '$lib/stores/conversations.svelte';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { isRouterMode, serverStore } from '$lib/stores/server.svelte';
+	import { isRouterMode, serverStore } from '$lib/stores/connection';
 	import { config, settingsStore } from '$lib/stores/settings.svelte';
 	import { applyTheme } from '$lib/utils/theme';
 	import { ModeWatcher } from 'mode-watcher';

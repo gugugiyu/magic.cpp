@@ -22,7 +22,7 @@
 		selectedModelId,
 		propsCacheVersion
 	} from '$lib/stores/models.svelte';
-	import { isRouterMode, serverError } from '$lib/stores/server.svelte';
+	import { isRouterMode, serverError } from '$lib/stores/connection';
 	import { chatStore } from '$lib/stores/chat.svelte';
 	import {
 		activeMessages,

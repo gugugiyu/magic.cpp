@@ -5,7 +5,7 @@ import {
 	MATH_ALLOWED_IDENTIFIERS,
 	MATH_SCOPE
 } from '$lib/enums/builtin-tools';
-import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+import { serverEndpointStore } from '$lib/services/server-endpoint.service';
 import { modelsStore } from '$lib/stores/models.svelte';
 import { runCommandSessionStore } from '$lib/stores/run-command-session.svelte';
 import { subagentConfigStore, subagentSessionStore } from '$lib/stores/subagent';

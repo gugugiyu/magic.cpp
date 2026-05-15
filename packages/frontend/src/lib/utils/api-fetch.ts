@@ -1,7 +1,7 @@
 import { base } from '$app/paths';
 import { getJsonHeaders } from './api-headers';
 import { UrlProtocol } from '$lib/enums';
-import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+import { serverEndpointStore } from '$lib/services/server-endpoint.service';
 import { createLinkedController } from '@shared/utils/abort';
 
 /**

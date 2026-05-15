@@ -3,7 +3,7 @@ import { toast } from 'svelte-sonner';
 import { ServerModelStatus, ModelModality } from '$lib/enums';
 import { ModelsService } from '$lib/services/models.service';
 import { PropsService } from '$lib/services/props.service';
-import { serverStore } from '$lib/stores/server.svelte';
+import { serverStore } from '$lib/stores/connection';
 import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
 import { TTLCache } from '$lib/utils';
 import {

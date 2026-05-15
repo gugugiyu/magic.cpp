@@ -19,9 +19,7 @@ const endpointPersisted = persisted<ServerEndpointConfig>(
 );
 
 class ServerEndpointStore {
-	#config = $state<ServerEndpointConfig>(this.loadFromStorage());
-
-	private loadFromStorage(): ServerEndpointConfig {
+	get config(): ServerEndpointConfig {
 		const stored = endpointPersisted.value;
 		if (stored.baseUrl && typeof stored.isDefault === 'boolean') {
 			return stored;
@@ -29,20 +27,12 @@ class ServerEndpointStore {
 		return DEFAULT_CONFIG;
 	}
 
-	private saveToStorage(config: ServerEndpointConfig): void {
-		endpointPersisted.value = config;
-	}
-
-	get config(): ServerEndpointConfig {
-		return this.#config;
-	}
-
 	getBaseUrl(): string {
-		return this.#config.baseUrl;
+		return this.config.baseUrl;
 	}
 
 	isDefault(): boolean {
-		return this.#config.isDefault;
+		return this.config.isDefault;
 	}
 
 	setBaseUrl(url: string): void {
@@ -50,22 +40,18 @@ class ServerEndpointStore {
 			return;
 		}
 
-		this.#config = {
+		endpointPersisted.value = {
 			baseUrl: url.trim(),
 			isDefault: false
 		};
-
-		this.saveToStorage(this.#config);
 	}
 
 	setDefault(): void {
-		this.#config = DEFAULT_CONFIG;
-		this.saveToStorage(this.#config);
+		endpointPersisted.value = DEFAULT_CONFIG;
 	}
 
 	reset(): void {
-		this.#config = DEFAULT_CONFIG;
-		this.saveToStorage(this.#config);
+		endpointPersisted.value = DEFAULT_CONFIG;
 	}
 }
 

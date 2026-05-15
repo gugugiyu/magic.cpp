@@ -10,14 +10,14 @@
 		serverEndpointStore,
 		serverEndpointConfig,
 		isUsingDefaultEndpoint
-	} from '$lib/stores/server-endpoint.svelte';
+	} from '$lib/services/server-endpoint.service';
 	import { modelsStore, modelOptions, selectedModelId } from '$lib/stores/models.svelte';
 	import {
 		serverStore,
 		serverError,
 		serverLoading,
 		serverRetryAttempt
-	} from '$lib/stores/server.svelte';
+	} from '$lib/stores/connection';
 	import { subagentConfigStore } from '$lib/stores/subagent';
 	import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
 	import { toast } from 'svelte-sonner';

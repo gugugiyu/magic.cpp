@@ -3,7 +3,7 @@
 	import { BadgeInfo, ActionIconCopyToClipboard } from '$lib/components/app';
 	import ModelId from './ModelId.svelte';
 	import { modelsStore } from '$lib/stores/models.svelte';
-	import { serverStore } from '$lib/stores/server.svelte';
+	import { serverStore } from '$lib/stores/connection';
 	import { config } from '$lib/stores/settings.svelte';
 	import { presetsStore } from '$lib/stores/presets.svelte';
 	import { getActiveFilters } from '$lib/utils';

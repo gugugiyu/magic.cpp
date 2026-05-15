@@ -136,13 +136,13 @@
 			presetsStore.clearActivePreset();
 			const toastMsg = `Preset is no longer active because ${SETTINGS_KEYS.SYSTEM_MESSAGE ? 'system prompt' : 'built in tools list'} has changed`;
 			toast.info(toastMsg);
-		}
-
-		if (key === SETTINGS_KEYS.AUTO_TOOL_SELECTION && value === false) {
+		} else if (key === SETTINGS_KEYS.AUTO_TOOL_SELECTION && value === false) {
 			agenticStore.clearAutoToolSelection();
 		}
 
-		localConfig[key] = value;
+		settingsStore.updateConfig(key as keyof typeof SETTINGS_KEYS, value);
+		localConfig[key as keyof typeof localConfig] =
+			value as (typeof localConfig)[keyof typeof localConfig];
 	}
 
 	function handleReset() {

@@ -10,7 +10,7 @@ sequenceDiagram
     participant DbSvc as ⚙️ DatabaseService
     participant API as 🌐 /v1/chat/completions
 
-    Note over chatStore: State:<br/>isLoading, currentResponse<br/>errorDialogState, activeProcessingState<br/>chatLoadingStates (Map)<br/>chatStreamingStates (Map)<br/>abortControllers (Map)<br/>processingStates (Map)
+    Note over chatStore: Delegates to:<br/>ChatStateManager (.state) — loading, streaming, processing, error<br/>ChatQueueManager (.queue) — message queuing, steering<br/>ChatErrorHandler (.errorHandler) — error dialog resolution<br/>ChatMessageOps (.messageOps) — message CRUD + streaming<br/>ChatCompactor (.compactor) — context compaction
 
     %% ═══════════════════════════════════════════════════════════════════════════
     Note over UI,API: 💬 SEND MESSAGE

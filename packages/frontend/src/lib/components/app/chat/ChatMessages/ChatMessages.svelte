@@ -183,11 +183,9 @@
 
 					if (next.role === MessageRole.TOOL) {
 						toolMessages.push(next);
-
 						j++;
-					} else if (next.role === MessageRole.ASSISTANT) {
+					} else if (next.role === MessageRole.ASSISTANT && hasAgenticContent(next)) {
 						toolMessages.push(next);
-
 						j++;
 					} else {
 						break;

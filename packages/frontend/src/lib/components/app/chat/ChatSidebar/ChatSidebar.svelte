@@ -238,7 +238,7 @@
 						settingsStore.updateConfig('alwaysShowSidebarOnDesktop', willBeOpen);
 					}
 				}}
-				class="shrink-0"
+				class="hidden shrink-0 md:inline-flex"
 				title="Toggle Sidebar"
 			>
 				{#if sidebar.state === 'collapsed'}

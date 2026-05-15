@@ -2,7 +2,7 @@ import { AnimationSpeed, ColorMode } from '$lib/enums/ui';
 import { SettingsFieldType } from '$lib/enums/settings';
 import { SyncableParameterType } from '$lib/enums';
 import {
-	Settings,
+	SlidersVertical,
 	Funnel,
 	AlertTriangle,
 	Code,
@@ -51,7 +51,7 @@ const SETTINGS_REGISTRY: Record<string, SettingsSectionEntry> = {
 	[SETTINGS_SECTION_TITLES.GENERAL]: {
 		title: SETTINGS_SECTION_TITLES.GENERAL,
 		slug: slugFromTitle(SETTINGS_SECTION_TITLES.GENERAL),
-		icon: Settings,
+		icon: SlidersVertical,
 		settings: [
 			{
 				key: SETTINGS_KEYS.THEME,

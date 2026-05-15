@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronLeft, ChevronRight, Info, X } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, Info, Settings, X } from '@lucide/svelte';
 	import {
 		ChatSettingsFooter,
 		ChatSettingsImportExportTab,
@@ -196,141 +196,230 @@
 	console.log(SETTINGS_CHAT_SECTIONS);
 </script>
 
-<div class="flex h-full flex-col overflow-hidden md:flex-row">
-	<!-- Desktop Sidebar -->
-	<div class="hidden w-64 border-r border-border/30 p-6 md:block">
-		<nav class="space-y-1 py-2">
-			{#each SETTINGS_CHAT_SECTIONS as section (section.title)}
-				<button
-					aria-current={activeSection === section.title ? 'page' : undefined}
-					class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors transition-transform duration-75 hover:bg-accent active:scale-[0.98] {activeSection ===
-					section.title
-						? 'bg-accent text-accent-foreground'
-						: 'text-muted-foreground hover:bg-muted'}"
-					onclick={() => navigateToSection(section.title)}
-				>
-					<section.icon class="h-4 w-4" />
-
-					<span class="ml-2">{section.title}</span>
-				</button>
-			{/each}
-		</nav>
+<div class="flex h-full flex-col overflow-hidden">
+	<!-- Mobile-only top header with X close button -->
+	<div
+		class="flex shrink-0 items-center justify-between border-b border-border/30 px-5 py-4 md:hidden"
+	>
+		<div class="flex items-center gap-2 pb-10">
+			<Settings class="h-6 w-6" />
+			<h2 class="text-2xl font-bold tracking-tight">Settings</h2>
+		</div>
+		<button
+			class="inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-accent"
+			onclick={() => goto('/')}
+			aria-label="Close settings"
+		>
+			<X class="h-4 w-4" />
+		</button>
 	</div>
 
-	<div class="flex min-h-0 flex-1 flex-col">
-		<!-- Mobile Header with Horizontal Scrollable Menu -->
-		<div class="flex flex-col pt-6 md:hidden">
-			<div class="border-b border-border/30 pt-4 md:py-4">
-				<!-- Horizontal Scrollable Category Menu with Navigation -->
-				<div class="relative flex scroll-p-4 items-center">
-					<button
-						class="absolute left-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-muted shadow-md backdrop-blur-sm hover:bg-accent motion-safe:transition-opacity {scroll.canScrollLeft
-							? 'opacity-100'
-							: 'pointer-events-none opacity-0'}"
-						onclick={scroll.scrollLeft}
-						aria-label="Scroll left"
-					>
-						<ChevronLeft class="h-4 w-4" />
-					</button>
-
-					<div
-						class="scrollbar-hide overflow-x-auto py-2"
-						bind:this={scroll.container}
-						onscroll={scroll.update}
-					>
-						<div class="flex min-w-max gap-2">
-							{#each SETTINGS_CHAT_SECTIONS as section (section.title)}
-								<button
-									aria-current={activeSection === section.title ? 'page' : undefined}
-									class="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition-colors first:ml-4 last:mr-4 hover:bg-accent {activeSection ===
-									section.title
-										? 'bg-accent text-accent-foreground'
-										: 'text-muted-foreground'}"
-									onclick={(e: MouseEvent) => {
-										navigateToSection(section.title);
-										scroll.scrollToCenter(e.currentTarget as HTMLElement);
-									}}
-								>
-									<section.icon class="h-4 w-4 flex-shrink-0" />
-									<span>{section.title}</span>
-								</button>
-							{/each}
-						</div>
-					</div>
-
-					<button
-						class="absolute right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-muted shadow-md backdrop-blur-sm hover:bg-accent motion-safe:transition-opacity {scroll.canScrollRight
-							? 'opacity-100'
-							: 'pointer-events-none opacity-0'}"
-						onclick={scroll.scrollRight}
-						aria-label="Scroll right"
-					>
-						<ChevronRight class="h-4 w-4" />
-					</button>
-				</div>
+	<div class="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+		<!-- Desktop Sidebar -->
+		<div class="hidden w-64 p-10 md:block">
+			<div class="mb-6 flex items-center gap-3">
+				<Settings class="h-6 w-6" />
+				<h2 class="text-2xl font-bold tracking-tight">Settings</h2>
 			</div>
+			<nav class="space-y-1 py-2">
+				{#each SETTINGS_CHAT_SECTIONS as section (section.title)}
+					<button
+						aria-current={activeSection === section.title ? 'page' : undefined}
+						class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors transition-transform duration-75 hover:bg-accent active:scale-[0.98] {activeSection ===
+						section.title
+							? 'bg-accent text-accent-foreground'
+							: 'text-muted-foreground hover:bg-muted'}"
+						onclick={() => navigateToSection(section.title)}
+					>
+						<section.icon class="h-4 w-4" />
+
+						<span class="ml-2">{section.title}</span>
+					</button>
+				{/each}
+			</nav>
 		</div>
 
-		<ScrollArea
-			bind:ref={settingsScrollRef}
-			class="min-h-0 flex-1"
-			type="hover"
-			scrollHideDelay={20}
-		>
-			{#key activeSection}
-				<div class="flex min-h-full flex-col p-4 md:p-6" in:fade={{ duration: 100 }}>
-					<div
-						class="sticky top-0 z-10 -mx-4 -mt-4 mb-6 hidden items-center gap-2 border-b border-border/30 bg-background px-4 pt-4 pb-6 md:-mx-6 md:-mt-6 md:flex md:px-6 md:pt-6"
-					>
-						<currentSection.icon class="h-5 w-5" />
+		<div class="flex min-h-0 flex-1 flex-col">
+			<!-- Mobile Header with Horizontal Scrollable Menu -->
+			<div class="flex flex-col md:hidden">
+				<div class="border-b border-border/30 pt-2 md:py-4">
+					<!-- Horizontal Scrollable Category Menu with Navigation -->
+					<div class="relative flex scroll-p-4 items-center">
+						<button
+							class="absolute left-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-muted shadow-md backdrop-blur-sm hover:bg-accent motion-safe:transition-opacity {scroll.canScrollLeft
+								? 'opacity-100'
+								: 'pointer-events-none opacity-0'}"
+							onclick={scroll.scrollLeft}
+							aria-label="Scroll left"
+						>
+							<ChevronLeft class="h-4 w-4" />
+						</button>
 
-						<h3 id="settings-heading" class="text-lg font-semibold" tabindex="-1">
-							{currentSection.title}
-						</h3>
+						<div
+							class="scrollbar-hide overflow-x-auto py-2"
+							bind:this={scroll.container}
+							onscroll={scroll.update}
+						>
+							<div class="flex min-w-max gap-2">
+								{#each SETTINGS_CHAT_SECTIONS as section (section.title)}
+									<button
+										aria-current={activeSection === section.title ? 'page' : undefined}
+										class="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition-colors first:ml-4 last:mr-4 hover:bg-accent {activeSection ===
+										section.title
+											? 'bg-accent text-accent-foreground'
+											: 'text-muted-foreground'}"
+										onclick={(e: MouseEvent) => {
+											navigateToSection(section.title);
+											scroll.scrollToCenter(e.currentTarget as HTMLElement);
+										}}
+									>
+										<section.icon class="h-4 w-4 flex-shrink-0" />
+										<span>{section.title}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
+
+						<button
+							class="absolute right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-muted shadow-md backdrop-blur-sm hover:bg-accent motion-safe:transition-opacity {scroll.canScrollRight
+								? 'opacity-100'
+								: 'pointer-events-none opacity-0'}"
+							onclick={scroll.scrollRight}
+							aria-label="Scroll right"
+						>
+							<ChevronRight class="h-4 w-4" />
+						</button>
 					</div>
+				</div>
+			</div>
 
-					<div class="flex-1">
-						{#if currentSection.title === SETTINGS_SECTION_TITLES.IMPORT_EXPORT}
-							<ChatSettingsImportExportTab />
-						{:else if currentSection.title === SETTINGS_SECTION_TITLES.CONNECTION}
-							<ChatSettingsConnectionTab
-								subagentEnabled={!!localConfig[SETTINGS_KEYS.BUILTIN_TOOL_CALL_SUBAGENT]}
-							/>
-						{:else if currentSection.title === SETTINGS_SECTION_TITLES.MCP}
-							<div class="space-y-6">
-								<ChatSettingsFields
-									fields={currentSection.fields ?? []}
-									{localConfig}
-									{disabledFields}
-									onConfigChange={handleConfigChange}
-									onThemeChange={handleThemeChange}
-								/>
+			<ScrollArea
+				bind:ref={settingsScrollRef}
+				class="min-h-0 flex-1"
+				type="hover"
+				scrollHideDelay={20}
+			>
+				{#key activeSection}
+					<div class="mx-auto max-w-3xl flex-1">
+						<div class="flex min-h-full flex-col p-4 md:p-6" in:fade={{ duration: 100 }}>
+							<div
+								class="sticky top-0 z-10 -mx-4 -mt-4 mb-6 hidden items-center gap-2 border-b border-border/30 bg-background px-4 pt-4 pb-6 md:-mx-6 md:-mt-6 md:flex md:px-6 md:pt-6"
+							>
+								<currentSection.icon class="h-5 w-5" />
 
-								{#if localConfig.mcpSummarizeOutputs}
-									<div class="ml-1 space-y-4 border-l-2 border-border/40 pl-4">
+								<h3 id="settings-heading" class="text-lg font-semibold" tabindex="-1">
+									{currentSection.title}
+								</h3>
+							</div>
+
+							<div class="flex-1">
+								{#if currentSection.title === SETTINGS_SECTION_TITLES.IMPORT_EXPORT}
+									<ChatSettingsImportExportTab />
+								{:else if currentSection.title === SETTINGS_SECTION_TITLES.CONNECTION}
+									<ChatSettingsConnectionTab
+										subagentEnabled={!!localConfig[SETTINGS_KEYS.BUILTIN_TOOL_CALL_SUBAGENT]}
+									/>
+								{:else if currentSection.title === SETTINGS_SECTION_TITLES.MCP}
+									<div class="space-y-6">
 										<ChatSettingsFields
-											fields={[
-												{
-													key: SETTINGS_KEYS.MCP_SUMMARIZE_LINE_THRESHOLD,
-													label: 'Soft line threshold',
-													type: SettingsFieldType.INPUT
-												},
-												{
-													key: SETTINGS_KEYS.MCP_SUMMARIZE_HARD_CAP,
-													label: 'Hard line cap (-1 to disable)',
-													type: SettingsFieldType.INPUT
-												},
-												{
-													key: SETTINGS_KEYS.MCP_SUMMARIZE_ALL_TOOLS,
-													label: 'Apply to all tools (including built-in)',
-													type: SettingsFieldType.CHECKBOX
-												},
-												{
-													key: SETTINGS_KEYS.MCP_SUMMARIZE_AUTO_TIMEOUT,
-													label: 'Auto-keep-raw timeout (s, 0 = off)',
-													type: SettingsFieldType.INPUT
-												}
-											]}
+											fields={currentSection.fields ?? []}
+											{localConfig}
+											{disabledFields}
+											onConfigChange={handleConfigChange}
+											onThemeChange={handleThemeChange}
+										/>
+
+										{#if localConfig.mcpSummarizeOutputs}
+											<div class="ml-1 space-y-4 border-l-2 border-border/40 pl-4">
+												<ChatSettingsFields
+													fields={[
+														{
+															key: SETTINGS_KEYS.MCP_SUMMARIZE_LINE_THRESHOLD,
+															label: 'Soft line threshold',
+															type: SettingsFieldType.INPUT
+														},
+														{
+															key: SETTINGS_KEYS.MCP_SUMMARIZE_HARD_CAP,
+															label: 'Hard line cap (-1 to disable)',
+															type: SettingsFieldType.INPUT
+														},
+														{
+															key: SETTINGS_KEYS.MCP_SUMMARIZE_ALL_TOOLS,
+															label: 'Apply to all tools (including built-in)',
+															type: SettingsFieldType.CHECKBOX
+														},
+														{
+															key: SETTINGS_KEYS.MCP_SUMMARIZE_AUTO_TIMEOUT,
+															label: 'Auto-keep-raw timeout (s, 0 = off)',
+															type: SettingsFieldType.INPUT
+														}
+													]}
+													{localConfig}
+													{disabledFields}
+													onConfigChange={handleConfigChange}
+													onThemeChange={handleThemeChange}
+												/>
+											</div>
+										{/if}
+
+										<SettingsSectionDivider>
+											<McpServersSettings />
+										</SettingsSectionDivider>
+									</div>
+								{:else if currentSection.title == SETTINGS_SECTION_TITLES.TOOLS}
+									<div class="space-y-6">
+										<!-- Auto tool selection toggle -->
+										<div class="item-center flex items-start space-x-3 rounded-sm bg-muted p-3">
+											<Checkbox
+												id="autoToolSelection"
+												checked={!!localConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION]}
+												onCheckedChange={(checked) =>
+													handleConfigChange(SETTINGS_KEYS.AUTO_TOOL_SELECTION, checked)}
+											/>
+											<div class="space-y-1">
+												<label
+													for="autoToolSelection"
+													class="flex cursor-pointer items-center gap-1.5 pb-0.5 text-sm leading-none font-medium"
+												>
+													Auto tool selection
+												</label>
+												<p class="text-xs text-muted-foreground">
+													The model will automatically select from the tools you have enabled below.
+													Enable at least one tool to allow auto-selection to work.
+												</p>
+											</div>
+										</div>
+
+										<BuiltinToolsSection
+											{localConfig}
+											onConfigChange={handleConfigChange}
+											disabledTools={!!localConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION]}
+										/>
+									</div>
+								{:else}
+									<div class="space-y-6">
+										{#if disabledFields.size > 0 && !dismissedOpenAiAlert}
+											<div
+												class="flex items-start gap-2 rounded-md bg-info-bg p-3 text-sm text-info"
+											>
+												<Info class="mt-0.5 h-4 w-4 shrink-0" />
+												<span class="flex-1">
+													Some fields are disabled because the selected model is served by an
+													OpenAI-compatible endpoint.
+												</span>
+												<button
+													type="button"
+													class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-info/20"
+													onclick={() => (dismissedOpenAiAlert = true)}
+													aria-label="Dismiss"
+													title="Dismiss"
+												>
+													<X class="h-3.5 w-3.5" />
+												</button>
+											</div>
+										{/if}
+										<ChatSettingsFields
+											fields={currentSection.fields ?? []}
 											{localConfig}
 											{disabledFields}
 											onConfigChange={handleConfigChange}
@@ -338,81 +427,19 @@
 										/>
 									</div>
 								{/if}
+							</div>
 
-								<SettingsSectionDivider>
-									<McpServersSettings />
-								</SettingsSectionDivider>
+							<div class="mt-8 border-t pt-6">
+								<p class="text-xs text-muted-foreground">
+									Settings are saved in browser's localStorage
+								</p>
 							</div>
-						{:else if currentSection.title == SETTINGS_SECTION_TITLES.TOOLS}
-							<div class="space-y-6">
-								<!-- Auto tool selection toggle -->
-								<div class="item-center flex items-start space-x-3 rounded-sm bg-muted p-3">
-									<Checkbox
-										id="autoToolSelection"
-										checked={!!localConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION]}
-										onCheckedChange={(checked) =>
-											handleConfigChange(SETTINGS_KEYS.AUTO_TOOL_SELECTION, checked)}
-									/>
-									<div class="space-y-1">
-										<label
-											for="autoToolSelection"
-											class="flex cursor-pointer items-center gap-1.5 pb-0.5 text-sm leading-none font-medium"
-										>
-											Auto tool selection
-										</label>
-										<p class="text-xs text-muted-foreground">
-											The model will automatically select from the tools you have enabled below.
-											Enable at least one tool to allow auto-selection to work.
-										</p>
-									</div>
-								</div>
-
-								<BuiltinToolsSection
-									{localConfig}
-									onConfigChange={handleConfigChange}
-									disabledTools={!!localConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION]}
-								/>
-							</div>
-						{:else}
-							<div class="space-y-6">
-								{#if disabledFields.size > 0 && !dismissedOpenAiAlert}
-									<div class="flex items-start gap-2 rounded-md bg-info-bg p-3 text-sm text-info">
-										<Info class="mt-0.5 h-4 w-4 shrink-0" />
-										<span class="flex-1">
-											Some fields are disabled because the selected model is served by an
-											OpenAI-compatible endpoint.
-										</span>
-										<button
-											type="button"
-											class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-info/20"
-											onclick={() => (dismissedOpenAiAlert = true)}
-											aria-label="Dismiss"
-											title="Dismiss"
-										>
-											<X class="h-3.5 w-3.5" />
-										</button>
-									</div>
-								{/if}
-								<ChatSettingsFields
-									fields={currentSection.fields ?? []}
-									{localConfig}
-									{disabledFields}
-									onConfigChange={handleConfigChange}
-									onThemeChange={handleThemeChange}
-								/>
-							</div>
-						{/if}
+						</div>
 					</div>
+				{/key}
+			</ScrollArea>
 
-					<div class="mt-8 border-t pt-6">
-						<p class="text-xs text-muted-foreground">
-							Settings are saved in browser's localStorage
-						</p>
-					</div>
-				</div>
-			{/key}
-		</ScrollArea>
-
-		<ChatSettingsFooter onReset={handleReset} onSave={handleSave} isDirty={unsaved.isDirty} />
+			<ChatSettingsFooter onReset={handleReset} onSave={handleSave} isDirty={unsaved.isDirty} />
+		</div>
 	</div>
 </div>

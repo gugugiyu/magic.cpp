@@ -38,7 +38,7 @@
 </script>
 
 <header
-	class="pointer-events-none fixed top-0 right-0 left-0 z-50 flex items-center justify-between p-2 duration-200 ease-linear md:justify-end md:p-4 {sidebar.open
+	class="pointer-events-none fixed top-0 right-0 left-0 z-[950] flex items-center justify-between p-2 duration-200 ease-linear md:justify-end md:p-4 {sidebar.open
 		? 'md:left-[var(--sidebar-width)]'
 		: ''}"
 >

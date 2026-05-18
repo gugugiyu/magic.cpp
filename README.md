@@ -94,47 +94,83 @@ Includes:
 - Simple visual filters
 - Example: remove emojis from responses
 
-### Getting started
+### Quick start
 
-### 1. Install Bun
-
-**Windows**
-```powershell
-powershell -c "irm bun.sh/install.ps1 | iex"
+**One-line install (Linux / macOS)**
+```bash
+curl -fsSL https://raw.githubusercontent.com/gugugiyu/magic.cpp/main/scripts/install.sh | bash
 ```
 
-**Mac / Linux**
+**One-line install (Windows PowerShell)**
+```powershell
+irm https://raw.githubusercontent.com/gugugiyu/magic.cpp/main/scripts/install.ps1 | iex
+```
+
+The script clones the repo into `./magic.cpp`, installs dependencies, builds, and starts the server at `http://localhost:3000`.
+
+> **⚠️ Fresh install only.** For updates, see [Updating](#updating) below.
+
+### Updating
 
 ```bash
-curl -fsSL https://bun.sh/install | bash
+cd magic.cpp && bash scripts/install.sh
 ```
 
-### 2. Clone the repo
+Or on Windows:
+
+```powershell
+cd magic.cpp
+powershell -File scripts/install.ps1
+```
+
+This pulls the latest changes, reinstalls dependencies, rebuilds, and restarts the server.
+
+### Prerequisites
+
+- **Bun** 1.2+ ([install guide](https://bun.sh))
+- **Git**
+
+### Manual setup
+
+#### 1. Clone the repo
 
 ```bash
 git clone https://github.com/gugugiyu/magic.cpp
 cd magic.cpp
 ```
 
-Or just download as ZIP.
-
-### 3. Configure
-
-Copy the example config:
+#### 2. Configure
 
 ```bash
 cp config/config.example.toml config/config.toml
 ```
 
-Then edit it with any text editor. It's pretty self-explanatory.
-
-Optional: environment variables
+Edit with any text editor. Optional environment variables:
 
 ```bash
 cp config/.env.example config/.env
 ```
 
-Add your API keys if needed.
+#### 3. Install dependencies
+
+```bash
+bun install
+```
+
+#### 4. Build
+
+```bash
+bun run --filter webui build
+bun run --filter server build
+```
+
+#### 5. Run
+
+```bash
+bun run ./packages/backend/dist/index.js
+```
+
+The server will be available at `http://localhost:3000`.
 
 ## Run with Docker
 
@@ -160,16 +196,6 @@ docker stop webui
 docker start webui
 # Or to delete it
 docker stop webui
-```
-
-## Run from source
-
-```bash
-# Build everything
-bun run --workspaces build
-
-# Start backend
-bun run ./packages/backend/dist/index.js
 ```
 
 ## Contributing

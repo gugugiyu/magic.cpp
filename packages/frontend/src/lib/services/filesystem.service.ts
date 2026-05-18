@@ -16,6 +16,16 @@ export interface FileDiffResponse {
 	deletions: number;
 }
 
+export interface FileReadResult {
+	content: string;
+	filePath: string;
+	fileSize: number;
+	startLine: number;
+	endLine: number;
+	totalLines: number;
+	truncated: boolean;
+}
+
 export async function fetchFileTree(path?: string): Promise<FileSystemTreeResponse> {
 	const url = new URL(
 		'/api/file-system',
@@ -61,6 +71,38 @@ export async function readFileContent(path: string): Promise<string> {
 		throw new Error(result.result);
 	}
 	return result.result;
+}
+
+export async function readFileContentWithMeta(
+	path: string,
+	startLine?: number,
+	endLine?: number
+): Promise<FileReadResult> {
+	const args: Record<string, unknown> = { path };
+	if (startLine !== undefined) args.start_line = startLine;
+	if (endLine !== undefined) args.end_line = endLine;
+	const res = await fetch('/api/tools/execute', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ name: 'read_file', args })
+	});
+	if (!res.ok) {
+		const error = await res.text();
+		throw new Error(`Failed to read file: ${error}`);
+	}
+	const result = await res.json();
+	if (result.result && typeof result.result === 'string' && result.result.startsWith('Error:')) {
+		throw new Error(result.result);
+	}
+	return {
+		content: result.result,
+		filePath: result.filePath ?? path,
+		fileSize: result.fileSize ?? 0,
+		startLine: result.startLine ?? 1,
+		endLine: result.endLine ?? 1,
+		totalLines: result.totalLines ?? 1,
+		truncated: result.truncated ?? false
+	};
 }
 
 export async function listDirectoryContent(path: string): Promise<string> {

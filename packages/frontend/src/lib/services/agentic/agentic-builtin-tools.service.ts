@@ -24,6 +24,7 @@ import type { DatabaseMessageExtra } from '$lib/types/database';
 import type { ApiChatMessageData } from '$lib/types/api';
 import { normalizeCalculatorExpression } from '$lib/utils/formatters';
 import { stripMarkdownFences, repairJsonObject } from '$lib/utils/json-repair';
+import { formatFileForModel } from '$lib/utils/path-tokens-expansion.js';
 
 interface ToolSelectionResponse {
 	selected_tools: string[];
@@ -161,6 +162,36 @@ export class AgenticBuiltinToolExecutor {
 					};
 					if (data.error) return { content: `Error: ${data.error}` };
 					return { content: String(data.result ?? '') };
+				} catch (err) {
+					return { content: `Error: ${err instanceof Error ? err.message : String(err)}` };
+				}
+			}
+
+			if (name === 'read_file') {
+				const endpoint = serverEndpointStore.getBaseUrl();
+				try {
+					const resp = await fetch(`${endpoint}/api/tools/execute`, {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ name, args: parsed }),
+						signal
+					});
+					if (!resp.ok) {
+						const text = await resp.text().catch(() => 'Unknown error');
+						return { content: `Error: HTTP ${resp.status} — ${text}` };
+					}
+					const data = (await resp.json()) as Record<string, unknown>;
+					if (data.error) return { content: `Error: ${data.error}` };
+					const content = String(data.result ?? '');
+					if (content.startsWith('Error:')) return { content };
+					const formatted = formatFileForModel(content, {
+						filePath: String(data.filePath ?? parsed.path ?? ''),
+						fileSize: Number(data.fileSize ?? 0),
+						startLine: Number(data.startLine ?? 1),
+						endLine: Number(data.endLine ?? 1),
+						truncated: data.truncated === true || data.truncated === 'true'
+					});
+					return { content: formatted };
 				} catch (err) {
 					return { content: `Error: ${err instanceof Error ? err.message : String(err)}` };
 				}

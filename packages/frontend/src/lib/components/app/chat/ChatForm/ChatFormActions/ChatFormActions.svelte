@@ -105,6 +105,14 @@
 		return false;
 	});
 
+	let hasVideoModality = $derived.by(() => {
+		if (activeModelId) {
+			propsCacheVersion();
+			return modelsStore.modelSupportsVideo(activeModelId);
+		}
+		return false;
+	});
+
 	let hasVisionModality = $derived.by(() => {
 		if (activeModelId) {
 			propsCacheVersion();
@@ -245,6 +253,7 @@
 			<ChatFormActionAttachmentsSheet
 				{disabled}
 				{hasAudioModality}
+				{hasVideoModality}
 				{hasVisionModality}
 				{hasMcpPromptsSupport}
 				{hasMcpResourcesSupport}
@@ -258,6 +267,7 @@
 			<ChatFormActionAttachmentsDropdown
 				{disabled}
 				{hasAudioModality}
+				{hasVideoModality}
 				{hasVisionModality}
 				{hasMcpPromptsSupport}
 				{hasMcpResourcesSupport}

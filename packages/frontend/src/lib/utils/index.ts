@@ -13,7 +13,7 @@ export { apiFetch, apiFetchWithParams, apiPost, ApiError, type ApiFetchOptions }
 
 // Attachment utilities
 export { getAttachmentDisplayItems } from './attachment-display';
-export { isTextFile, isImageFile, isPdfFile, isAudioFile } from './attachment-type';
+export { isTextFile, isImageFile, isPdfFile, isAudioFile, isVideoFile } from './attachment-type';
 
 // Textarea utilities
 export { default as autoResizeTextarea } from './autoresize-textarea';

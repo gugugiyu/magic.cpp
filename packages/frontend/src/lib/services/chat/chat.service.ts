@@ -24,7 +24,12 @@ import {
 	UrlProtocol
 } from '$lib/enums';
 import type { ApiChatMessageContentPart, ApiChatCompletionToolCall } from '$lib/types/api';
-import type { DatabaseMessageExtraMcpPrompt, DatabaseMessageExtraMcpResource } from '$lib/types';
+import type {
+	DatabaseMessageExtraAudioFile,
+	DatabaseMessageExtraMcpPrompt,
+	DatabaseMessageExtraMcpResource,
+	DatabaseMessageExtraVideoFile
+} from '$lib/types';
 import { modelsStore } from '$lib/stores/models.svelte';
 import { parseReasoningChunk, parseReasoningMessage } from '$lib/utils/reasoning-parser';
 
@@ -891,6 +896,22 @@ export class ChatService {
 				input_audio: {
 					data: audio.base64Data,
 					format: audio.mimeType.includes('wav') ? 'wav' : 'mp3'
+				}
+			});
+		}
+
+		const videoFiles = message.extra.filter(
+			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraVideoFile =>
+				extra.type === AttachmentType.VIDEO
+		);
+
+		for (const video of videoFiles) {
+			contentParts.push({
+				type: ContentPartType.INPUT_VIDEO,
+				input_video: {
+					data: video.base64Data,
+					format:
+						video.mimeType === 'video/mp4' ? 'mp4' : video.mimeType === 'video/ogg' ? 'ogg' : 'auto'
 				}
 			});
 		}

@@ -96,10 +96,21 @@ export function isAudioFile(
 	if (uploadedFile) {
 		return getUploadedFileCategory(uploadedFile) === FileTypeCategory.AUDIO;
 	}
-
 	if (attachment) {
 		return attachment.type === AttachmentType.AUDIO;
 	}
+	return false;
+}
 
+export function isVideoFile(
+	attachment?: DatabaseMessageExtra,
+	uploadedFile?: ChatUploadedFile
+): boolean {
+	if (uploadedFile) {
+		return getUploadedFileCategory(uploadedFile) === FileTypeCategory.VIDEO;
+	}
+	if (attachment) {
+		return attachment.type === AttachmentType.VIDEO;
+	}
 	return false;
 }

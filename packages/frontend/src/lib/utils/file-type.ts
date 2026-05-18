@@ -2,18 +2,21 @@ import {
 	AUDIO_FILE_TYPES,
 	IMAGE_FILE_TYPES,
 	PDF_FILE_TYPES,
-	TEXT_FILE_TYPES
+	TEXT_FILE_TYPES,
+	VIDEO_FILE_TYPES
 } from '$lib/constants';
 import {
 	FileExtensionAudio,
 	FileExtensionImage,
 	FileExtensionPdf,
 	FileExtensionText,
+	FileExtensionVideo,
 	FileTypeCategory,
 	MimeTypeApplication,
 	MimeTypeAudio,
 	MimeTypeImage,
-	MimeTypeText
+	MimeTypeText,
+	MimeTypeVideo
 } from '$lib/enums';
 
 export function getFileTypeCategory(mimeType: string): FileTypeCategory | null {
@@ -34,6 +37,11 @@ export function getFileTypeCategory(mimeType: string): FileTypeCategory | null {
 		case MimeTypeAudio.WEBM:
 		case MimeTypeAudio.WEBM_OPUS:
 			return FileTypeCategory.AUDIO;
+
+		// Video
+		case MimeTypeVideo.MP4:
+		case MimeTypeVideo.OGG:
+			return FileTypeCategory.VIDEO;
 
 		// PDF
 		case MimeTypeApplication.PDF:
@@ -109,6 +117,11 @@ export function getFileTypeCategoryByExtension(filename: string): FileTypeCatego
 		case FileExtensionAudio.WAV:
 			return FileTypeCategory.AUDIO;
 
+		// Video
+		case FileExtensionVideo.MP4:
+		case FileExtensionVideo.OGG:
+			return FileTypeCategory.VIDEO;
+
 		// PDF
 		case FileExtensionPdf.PDF:
 			return FileTypeCategory.PDF;
@@ -179,6 +192,12 @@ export function getFileTypeByExtension(filename: string): string | null {
 		}
 	}
 
+	for (const [key, type] of Object.entries(VIDEO_FILE_TYPES)) {
+		if ((type.extensions as readonly string[]).includes(extension)) {
+			return `${FileTypeCategory.VIDEO}:${key}`;
+		}
+	}
+
 	for (const [key, type] of Object.entries(PDF_FILE_TYPES)) {
 		if ((type.extensions as readonly string[]).includes(extension)) {
 			return `${FileTypeCategory.PDF}:${key}`;
@@ -195,28 +214,27 @@ export function getFileTypeByExtension(filename: string): string | null {
 }
 
 export function isFileTypeSupported(filename: string, mimeType?: string): boolean {
-	// Images are detected and handled separately for vision models
 	if (mimeType) {
 		const category = getFileTypeCategory(mimeType);
 		if (
 			category === FileTypeCategory.IMAGE ||
 			category === FileTypeCategory.AUDIO ||
+			category === FileTypeCategory.VIDEO ||
 			category === FileTypeCategory.PDF
 		) {
 			return true;
 		}
 	}
 
-	// Check extension for known types (especially images without MIME)
 	const extCategory = getFileTypeCategoryByExtension(filename);
 	if (
 		extCategory === FileTypeCategory.IMAGE ||
 		extCategory === FileTypeCategory.AUDIO ||
+		extCategory === FileTypeCategory.VIDEO ||
 		extCategory === FileTypeCategory.PDF
 	) {
 		return true;
 	}
 
-	// Fallback: treat everything else as text (inclusive by default)
 	return true;
 }

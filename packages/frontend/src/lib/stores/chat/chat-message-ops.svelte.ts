@@ -18,6 +18,7 @@ import { MessageRole, MessageType } from '$lib/enums';
 import { createModuleLogger } from '$lib/utils/logger';
 import { toast } from 'svelte-sonner';
 import { expandPathTokensInMessage } from '$lib/utils/path-tokens-expansion.js';
+import type { FileReadResult } from '$lib/services/filesystem.service.js';
 import type { ChatStateManager } from './chat-state.svelte';
 import type { ChatQueueManager } from './chat-queue.svelte';
 import type { ChatErrorHandler } from './chat-error.svelte';
@@ -211,7 +212,7 @@ export class ChatMessageOps {
 	): Promise<void> {
 		if (!content.trim() && (!extras || extras.length === 0)) return;
 
-		const tokenCache = new SvelteMap<string, string>();
+		const tokenCache = new SvelteMap<string, FileReadResult>();
 		await expandPathTokensInMessage(content, tokenCache);
 
 		const resourceExtras = mcpStore.consumeResourceAttachmentsAsExtras();

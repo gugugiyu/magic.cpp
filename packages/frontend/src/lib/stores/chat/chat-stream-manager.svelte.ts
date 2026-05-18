@@ -14,6 +14,7 @@ import {
 } from '$lib/stores/models.svelte';
 import { normalizeModelName, isAbortError } from '$lib/utils';
 import { expandPathTokensInMessages } from '$lib/utils/path-tokens-expansion.js';
+import type { FileReadResult } from '$lib/services/filesystem.service.js';
 import { createModuleLogger } from '$lib/utils/logger';
 import { MessageRole, MessageType } from '$lib/enums';
 import type { ApiProcessingState, DatabaseMessage, DatabaseMessageExtra } from '$lib/types';
@@ -44,7 +45,7 @@ export class ChatStreamManager {
 		onComplete?: (content: string) => Promise<void>,
 		onError?: (error: Error) => void,
 		modelOverride?: string | null,
-		tokenCache?: Map<string, string>
+		tokenCache?: Map<string, FileReadResult>
 	): Promise<void> {
 		let effectiveModel = modelOverride;
 

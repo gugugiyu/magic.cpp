@@ -341,10 +341,10 @@ The compaction system uses `COMPACT_SUMMARIZER_BASE_PROMPT` and can incorporate 
 
 ## Files
 
-| File                                       | Purpose                                      |
-| ------------------------------------------ | -------------------------------------------- |
-| `src/lib/stores/agentic.svelte.ts`         | Main agentic loop orchestration (1323 lines) |
+| File                                                | Purpose                                      |
+| --------------------------------------------------- | -------------------------------------------- |
+| `src/lib/stores/agentic.svelte.ts`                  | Main agentic loop orchestration (1323 lines) |
 | `src/lib/stores/subagent/subagent-config.svelte.ts` | Subagent endpoint configuration              |
-| `src/lib/stores/mcp.svelte.ts`             | MCP connection management and tool execution |
-| `@shared/constants/prompts-and-tools.ts`   | Built-in tool definitions and prompts        |
-| `src/lib/services/chat.service.ts`         | Stateless API layer (sendMessage, streaming) |
+| `src/lib/stores/mcp.svelte.ts`                      | MCP connection management and tool execution |
+| `@shared/constants/prompts-and-tools.ts`            | Built-in tool definitions and prompts        |
+| `src/lib/services/chat.service.ts`                  | Stateless API layer (sendMessage, streaming) |

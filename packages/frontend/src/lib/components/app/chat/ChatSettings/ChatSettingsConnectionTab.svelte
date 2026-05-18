@@ -242,6 +242,7 @@
 						{@const serverModalities = modelsStore.getModelModalities(modelId)}
 						{@const serverVision = serverModalities?.vision ?? false}
 						{@const serverAudio = serverModalities?.audio ?? false}
+						{@const serverVideo = serverModalities?.video ?? false}
 						{@const overrides = modelCapabilityStore.getOverride(modelId)}
 						<div class="border-b border-border/20 last:border-b-0">
 							<div class="flex items-center">
@@ -324,6 +325,23 @@
 										/>
 										<span class="text-xs">
 											Audio{serverAudio ? ' (auto-detected)' : ''}
+										</span>
+									</label>
+									<label
+										class="flex items-center gap-2 {serverVideo
+											? 'cursor-default opacity-50'
+											: 'cursor-pointer'}"
+									>
+										<Checkbox
+											id="cap-video-{modelId}"
+											checked={serverVideo || (overrides.video ?? false)}
+											disabled={serverVideo}
+											onCheckedChange={(c: boolean | 'indeterminate') =>
+												modelCapabilityStore.setVideo(modelId, Boolean(c))}
+											class="h-3.5 w-3.5"
+										/>
+										<span class="text-xs">
+											Video{serverVideo ? ' (auto-detected)' : ''}
 										</span>
 									</label>
 								</div>

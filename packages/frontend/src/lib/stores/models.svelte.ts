@@ -179,6 +179,15 @@ class ModelsStore {
 	}
 
 	/**
+	 * Check if a model supports video modality
+	 */
+	modelSupportsVideo(modelId: string): boolean {
+		const modalities = this.getModelModalities(modelId);
+		const serverDetected = modalities?.video ?? false;
+		return modelCapabilityStore.isVideoEnabled(modelId, serverDetected);
+	}
+
+	/**
 	 * Get model modalities as an array of ModelModality enum values
 	 */
 	getModelModalitiesArray(modelId: string): ModelModality[] {
@@ -189,6 +198,7 @@ class ModelsStore {
 
 		if (modalities.vision) result.push(ModelModality.VISION);
 		if (modalities.audio) result.push(ModelModality.AUDIO);
+		if (modalities.video) result.push(ModelModality.VIDEO);
 
 		return result;
 	}
@@ -341,7 +351,7 @@ class ModelsStore {
 					const modalities: ModelModalities = {
 						vision: serverProps.modalities.vision ?? false,
 						audio: serverProps.modalities.audio ?? false,
-						video: false
+						video: serverProps.modalities.video ?? false
 					};
 					this.modelPropsCache.set(this.models[0].model, serverProps);
 					this.models = this.models.map((model, index) =>
@@ -447,7 +457,7 @@ class ModelsStore {
 				const modalities: ModelModalities = {
 					vision: props.modalities.vision ?? false,
 					audio: props.modalities.audio ?? false,
-					video: false
+					video: props.modalities.video ?? false
 				};
 
 				return { ...model, modalities };

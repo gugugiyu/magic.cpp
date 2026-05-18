@@ -8,6 +8,7 @@
 		class?: string;
 		disabled?: boolean;
 		hasAudioModality?: boolean;
+		hasVideoModality?: boolean;
 		hasVisionModality?: boolean;
 		hasMcpPromptsSupport?: boolean;
 		hasMcpResourcesSupport?: boolean;
@@ -22,6 +23,7 @@
 		class: className = '',
 		disabled = false,
 		hasAudioModality = false,
+		hasVideoModality = false,
 		hasVisionModality = false,
 		hasMcpPromptsSupport = false,
 		hasMcpResourcesSupport = false,
@@ -117,6 +119,22 @@
 
 					{#if !hasAudioModality}
 						<span class="ml-auto text-xs text-muted-foreground">Requires audio model</span>
+					{/if}
+				</button>
+
+				<!-- Video -->
+				<button
+					type="button"
+					class={sheetItemClass}
+					disabled={!hasVideoModality}
+					onclick={handleSheetFileUpload}
+				>
+					<FILE_TYPE_ICONS.video class="h-4 w-4 shrink-0" />
+
+					<span>Video Files</span>
+
+					{#if !hasVideoModality}
+						<span class="ml-auto text-xs text-muted-foreground">Requires video model</span>
 					{/if}
 				</button>
 

@@ -1,11 +1,23 @@
 /**
  * File validation utilities based on model modalities
- * Ensures only compatible file types are processed based on model capabilities
+ * Ensures only compatible file types are supported based on model capabilities
  */
 
 import { getFileTypeCategory } from '$lib/utils';
 import { FileTypeCategory } from '$lib/enums';
 import type { ModalityCapabilities } from '$lib/types';
+
+/** Maximum video file size: 50MB */
+const MAX_VIDEO_FILE_SIZE = 50 * 1024 * 1024;
+
+/**
+ * Validate video file size
+ * @param file - The file to validate
+ * @returns true if file size is within acceptable limits
+ */
+export function validateVideoFileSize(file: File): boolean {
+	return file.size <= MAX_VIDEO_FILE_SIZE;
+}
 
 /**
  * Check if a file type is supported by the given modalities
@@ -45,6 +57,10 @@ export function isFileTypeSupportedByModel(
 			// Audio files require audio support
 			return capabilities.hasAudio;
 
+		case FileTypeCategory.VIDEO:
+			// Video files require video support
+			return capabilities.hasVideo;
+
 		default:
 			// Unknown categories - be conservative and allow
 			return true;
@@ -69,7 +85,7 @@ export function filterFilesByModalities(
 	const unsupportedFiles: File[] = [];
 	const modalityReasons: Record<string, string> = {};
 
-	const { hasVision, hasAudio } = capabilities;
+	const { hasVision, hasAudio, hasVideo } = capabilities;
 
 	for (const file of files) {
 		const category = getFileTypeCategory(file.type);
@@ -88,6 +104,16 @@ export function filterFilesByModalities(
 				if (!hasAudio) {
 					isSupported = false;
 					reason = 'Audio files require an audio-capable model';
+				}
+				break;
+
+			case FileTypeCategory.VIDEO:
+				if (!hasVideo) {
+					isSupported = false;
+					reason = 'Video files require a video-capable model';
+				} else if (!validateVideoFileSize(file)) {
+					isSupported = false;
+					reason = `Video file exceeds maximum size of ${MAX_VIDEO_FILE_SIZE / (1024 * 1024)}MB`;
 				}
 				break;
 
@@ -127,7 +153,7 @@ export function generateModalityErrorMessage(
 ): string {
 	if (unsupportedFiles.length === 0) return '';
 
-	const { hasVision, hasAudio } = capabilities;
+	const { hasVision, hasAudio, hasVideo } = capabilities;
 
 	let message = '';
 
@@ -144,6 +170,7 @@ export function generateModalityErrorMessage(
 	const supportedTypes: string[] = ['text files', 'PDFs'];
 	if (hasVision) supportedTypes.push('images');
 	if (hasAudio) supportedTypes.push('audio files');
+	if (hasVideo) supportedTypes.push('video files');
 
 	message += ` This model supports: ${supportedTypes.join(', ')}.`;
 

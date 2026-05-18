@@ -175,16 +175,27 @@ const BACKEND_TOOL_HANDLERS: Record<string, BackendToolHandler> = {
 		const file = Bun.file(full);
 		if (!(await file.exists())) return { result: `Error: file not found: ${path}` };
 		if (await hasBinaryBytes(full)) return { result: `Error: file appears to be binary: ${path}` };
+		const stat = await file.stat();
+		const fileSize = stat.size;
 		const content = await file.text();
+		const totalLines = content.split('\n').length;
 		const startLine = args.start_line != null ? Number(args.start_line) : undefined;
 		const endLine = args.end_line != null ? Number(args.end_line) : undefined;
-		if (startLine !== undefined || endLine !== undefined) {
-			const lines = content.split('\n');
-			const start = Math.max(1, startLine ?? 1);
-			const end = Math.min(lines.length, endLine ?? lines.length);
-			return { result: lines.slice(start - 1, end).join('\n') };
-		}
-		return { result: content };
+		const showStart = Math.max(1, startLine ?? 1);
+		const showEnd = Math.min(totalLines, endLine ?? totalLines);
+		const sliced =
+			startLine !== undefined || endLine !== undefined
+				? content.split('\n').slice(showStart - 1, showEnd).join('\n')
+				: content;
+		return {
+			result: sliced,
+			filePath: path,
+			fileSize,
+			startLine: showStart,
+			endLine: showEnd,
+			totalLines,
+			truncated: false
+		};
 	},
 
 	async write_file(args, config) {

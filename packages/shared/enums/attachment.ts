@@ -11,5 +11,6 @@ export enum AttachmentType {
 	PDF = 'PDF',
 	TEXT = 'TEXT',
 	TRUNCATED = 'TRUNCATED',
+	VIDEO = 'VIDEO',
 	LEGACY_CONTEXT = 'context' // Legacy attachment type for backward compatibility
 }

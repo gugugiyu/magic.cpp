@@ -17,6 +17,7 @@
 		class?: string;
 		disabled?: boolean;
 		hasAudioModality?: boolean;
+		hasVideoModality?: boolean;
 		hasVisionModality?: boolean;
 		hasMcpPromptsSupport?: boolean;
 		hasMcpResourcesSupport?: boolean;
@@ -31,6 +32,7 @@
 		class: className = '',
 		disabled = false,
 		hasAudioModality = false,
+		hasVideoModality = false,
 		hasVisionModality = false,
 		hasMcpPromptsSupport = false,
 		hasMcpResourcesSupport = false,
@@ -224,6 +226,31 @@
 
 					<Tooltip.Content side="right">
 						<p>Audio files processing requires an audio model</p>
+					</Tooltip.Content>
+				</Tooltip.Root>
+			{/if}
+
+			{#if hasVideoModality}
+				<DropdownMenu.Item
+					class="video-button flex cursor-pointer items-center gap-2"
+					onclick={() => onFileUpload?.()}
+				>
+					<FILE_TYPE_ICONS.video class="h-4 w-4" />
+
+					<span>Video Files</span>
+				</DropdownMenu.Item>
+			{:else}
+				<Tooltip.Root delayDuration={TOOLTIP_DELAY_DURATION}>
+					<Tooltip.Trigger class="w-full">
+						<DropdownMenu.Item class="video-button flex cursor-pointer items-center gap-2" disabled>
+							<FILE_TYPE_ICONS.video class="h-4 w-4" />
+
+							<span>Video Files</span>
+						</DropdownMenu.Item>
+					</Tooltip.Trigger>
+
+					<Tooltip.Content side="right">
+						<p>Video files processing requires a video model</p>
 					</Tooltip.Content>
 				</Tooltip.Root>
 			{/if}

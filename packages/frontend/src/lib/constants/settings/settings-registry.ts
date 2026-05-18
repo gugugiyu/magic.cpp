@@ -9,7 +9,6 @@ import {
 	Monitor,
 	Database,
 	Plug,
-	ListFilter,
 	Hammer,
 	Sun,
 	Moon,
@@ -289,6 +288,54 @@ const SETTINGS_REGISTRY: Record<string, SettingsSectionEntry> = {
 				section: SETTINGS_SECTION_SLUGS.DISPLAY,
 				sync: {
 					serverKey: SETTINGS_KEYS.SHOW_RAW_MODEL_NAMES,
+					paramType: SyncableParameterType.BOOLEAN
+				}
+			},
+			{
+				key: SETTINGS_KEYS.FILTER_NORMALIZE_MARKDOWN,
+				label: 'Markdown normalizer',
+				help: 'Normalize Markdown formatting for cleaner output.',
+				defaultValue: false,
+				type: SettingsFieldType.CHECKBOX,
+				section: SETTINGS_SECTION_SLUGS.DISPLAY,
+				sync: {
+					serverKey: SETTINGS_KEYS.FILTER_NORMALIZE_MARKDOWN,
+					paramType: SyncableParameterType.BOOLEAN
+				}
+			},
+			{
+				key: SETTINGS_KEYS.FILTER_EMOJI_REMOVAL,
+				label: 'Emoji removal',
+				help: 'Remove emoji characters from model responses.',
+				defaultValue: false,
+				type: SettingsFieldType.CHECKBOX,
+				section: SETTINGS_SECTION_SLUGS.DISPLAY,
+				sync: {
+					serverKey: SETTINGS_KEYS.FILTER_EMOJI_REMOVAL,
+					paramType: SyncableParameterType.BOOLEAN
+				}
+			},
+			{
+				key: SETTINGS_KEYS.FILTER_CODEBLOCK_ONLY,
+				label: 'Code block only',
+				help: 'Only show code blocks in model responses, hiding all other text.',
+				defaultValue: false,
+				type: SettingsFieldType.CHECKBOX,
+				section: SETTINGS_SECTION_SLUGS.DISPLAY,
+				sync: {
+					serverKey: SETTINGS_KEYS.FILTER_CODEBLOCK_ONLY,
+					paramType: SyncableParameterType.BOOLEAN
+				}
+			},
+			{
+				key: SETTINGS_KEYS.FILTER_LANGUAGE_PINNER,
+				label: 'Language pinner',
+				help: 'Pin the language of code blocks to a specific language for consistency.',
+				defaultValue: false,
+				type: SettingsFieldType.CHECKBOX,
+				section: SETTINGS_SECTION_SLUGS.DISPLAY,
+				sync: {
+					serverKey: SETTINGS_KEYS.FILTER_LANGUAGE_PINNER,
 					paramType: SyncableParameterType.BOOLEAN
 				}
 			}
@@ -589,61 +636,6 @@ const SETTINGS_REGISTRY: Record<string, SettingsSectionEntry> = {
 		slug: slugFromTitle(SETTINGS_SECTION_TITLES.TOOLS),
 		icon: Hammer,
 		settings: []
-	},
-	[SETTINGS_SECTION_TITLES.FILTERS]: {
-		title: SETTINGS_SECTION_TITLES.FILTERS,
-		slug: slugFromTitle(SETTINGS_SECTION_TITLES.FILTERS),
-		icon: ListFilter,
-		settings: [
-			{
-				key: SETTINGS_KEYS.FILTER_NORMALIZE_MARKDOWN,
-				label: 'Markdown normalizer',
-				help: 'Normalize Markdown formatting for cleaner output.',
-				defaultValue: false,
-				type: SettingsFieldType.CHECKBOX,
-				section: SETTINGS_SECTION_SLUGS.FILTERS,
-				sync: {
-					serverKey: SETTINGS_KEYS.FILTER_NORMALIZE_MARKDOWN,
-					paramType: SyncableParameterType.BOOLEAN
-				}
-			},
-			{
-				key: SETTINGS_KEYS.FILTER_EMOJI_REMOVAL,
-				label: 'Emoji removal',
-				help: 'Remove emoji characters from model responses.',
-				defaultValue: false,
-				type: SettingsFieldType.CHECKBOX,
-				section: SETTINGS_SECTION_SLUGS.FILTERS,
-				sync: {
-					serverKey: SETTINGS_KEYS.FILTER_EMOJI_REMOVAL,
-					paramType: SyncableParameterType.BOOLEAN
-				}
-			},
-			{
-				key: SETTINGS_KEYS.FILTER_CODEBLOCK_ONLY,
-				label: 'Code block only',
-				help: 'Only show code blocks in model responses, hiding all other text.',
-				defaultValue: false,
-				type: SettingsFieldType.CHECKBOX,
-				section: SETTINGS_SECTION_SLUGS.FILTERS,
-				sync: {
-					serverKey: SETTINGS_KEYS.FILTER_CODEBLOCK_ONLY,
-					paramType: SyncableParameterType.BOOLEAN
-				}
-			},
-			{
-				key: SETTINGS_KEYS.FILTER_LANGUAGE_PINNER,
-				label: 'Language pinner',
-				help: 'Pin the language of code blocks to a specific language for consistency.',
-				defaultValue: false,
-				type: SettingsFieldType.CHECKBOX,
-				section: SETTINGS_SECTION_SLUGS.FILTERS,
-				sync: {
-					serverKey: SETTINGS_KEYS.FILTER_LANGUAGE_PINNER,
-					paramType: SyncableParameterType.BOOLEAN
-				}
-			}
-		]
 	},
 	[SETTINGS_SECTION_TITLES.DEVELOPER]: {
 		title: SETTINGS_SECTION_TITLES.DEVELOPER,

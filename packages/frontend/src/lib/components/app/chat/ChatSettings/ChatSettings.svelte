@@ -77,6 +77,17 @@
 	);
 	let localConfig: SettingsConfigType = $state({ ...config() });
 
+	let displayFields = $derived(
+		currentSection.title === SETTINGS_SECTION_TITLES.DISPLAY
+			? (currentSection.fields?.filter((f) => !f.key.startsWith('filter')) ?? [])
+			: []
+	);
+	let filterFields = $derived(
+		currentSection.title === SETTINGS_SECTION_TITLES.DISPLAY
+			? (currentSection.fields?.filter((f) => f.key.startsWith('filter')) ?? [])
+			: []
+	);
+
 	const unsaved = useUnsavedChanges(
 		() => localConfig,
 		() => config()
@@ -395,6 +406,46 @@
 											onConfigChange={handleConfigChange}
 											disabledTools={!!localConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION]}
 										/>
+									</div>
+								{:else if currentSection.title === SETTINGS_SECTION_TITLES.DISPLAY}
+									<div class="space-y-6">
+										{#if disabledFields.size > 0 && !dismissedOpenAiAlert}
+											<div
+												class="flex items-start gap-2 rounded-md bg-info-bg p-3 text-sm text-info"
+											>
+												<Info class="mt-0.5 h-4 w-4 shrink-0" />
+												<span class="flex-1">
+													Some fields are disabled because the selected model is served by an
+													OpenAI-compatible endpoint.
+												</span>
+												<button
+													type="button"
+													class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-info/20"
+													onclick={() => (dismissedOpenAiAlert = true)}
+													aria-label="Dismiss"
+													title="Dismiss"
+												>
+													<X class="h-3.5 w-3.5" />
+												</button>
+											</div>
+										{/if}
+										<ChatSettingsFields
+											fields={displayFields}
+											{localConfig}
+											{disabledFields}
+											onConfigChange={handleConfigChange}
+											onThemeChange={handleThemeChange}
+										/>
+										<SettingsSectionDivider class="space-y-4">
+											<h4 class="text-sm font-medium">Output Filters</h4>
+											<ChatSettingsFields
+												fields={filterFields}
+												{localConfig}
+												{disabledFields}
+												onConfigChange={handleConfigChange}
+												onThemeChange={handleThemeChange}
+											/>
+										</SettingsSectionDivider>
 									</div>
 								{:else}
 									<div class="space-y-6">

@@ -36,6 +36,13 @@
       "when": 1776963418000,
       "tag": "0004_subagent_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1776963419000,
+      "tag": "0005_folders",
+      "breakpoints": true
     }
   ]
 }

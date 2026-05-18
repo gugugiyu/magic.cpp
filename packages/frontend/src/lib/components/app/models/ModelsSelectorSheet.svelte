@@ -12,7 +12,7 @@
 		selectedModelName,
 		singleModelName
 	} from '$lib/stores/models.svelte';
-	import { isRouterMode } from '$lib/stores/server.svelte';
+	import { isRouterMode } from '$lib/stores/connection';
 	import {
 		DialogModelInformation,
 		ModelsSelectorList,
@@ -165,7 +165,12 @@
 
 	function getDisplayOption(): ModelOption | undefined {
 		if (!isRouter) {
-			const displayModel = selectedModelName() || serverModel || currentModel;
+			if (selectedModelName()) {
+				const selected = options.find((opt) => opt.model === selectedModelName());
+				if (selected) return selected;
+			}
+
+			const displayModel = serverModel || options[0]?.model;
 			if (displayModel) {
 				return {
 					id: selectedModelName() ? 'selected' : serverModel ? 'current' : 'offline-current',

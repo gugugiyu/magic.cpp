@@ -11,9 +11,10 @@
 	interface Props {
 		localConfig: SettingsConfigType;
 		onConfigChange: (key: string, value: string | boolean) => void;
+		disabledTools?: boolean;
 	}
 
-	let { localConfig, onConfigChange }: Props = $props();
+	let { localConfig, onConfigChange, disabledTools = false }: Props = $props();
 
 	const frontendTools = builtinToolFields.filter(
 		(tool) => BUILTIN_TOOL_SETTING_KEY_TARGET[tool.key] === 'frontend'
@@ -24,7 +25,7 @@
 </script>
 
 <div class="space-y-6">
-	<div class="space-y-4">
+	<div class="{disabledTools ? 'pointer-events-none opacity-60' : ''} space-y-4">
 		<h3 class="text-sm font-semibold">Frontend Tools</h3>
 		<p class="text-xs text-muted-foreground">
 			Processed entirely in the browser — no server round-trip required.
@@ -60,39 +61,41 @@
 
 	{#if backendTools.length > 0}
 		<SettingsSectionDivider class="space-y-4">
-			<h3 class="text-sm font-semibold">Backend Tools</h3>
-			<p class="text-xs text-muted-foreground">
-				Routed through the server via <code class="rounded bg-muted px-1 py-0.5 text-xs"
-					>POST /api/tools/execute</code
-				>.
-			</p>
-			{#each backendTools as tool (tool.key)}
-				<div class="flex flex-col gap-1">
-					<div class="flex items-start space-x-3">
-						<Checkbox
-							id={tool.key}
-							checked={!!localConfig[tool.key]}
-							onCheckedChange={(checked) => onConfigChange(tool.key, checked)}
-							class="mt-1"
-						/>
-						<div class="space-y-1">
-							<label
-								for={tool.key}
-								class="flex cursor-pointer items-center gap-1.5 pt-1 pb-0.5 text-sm leading-none font-medium"
-							>
-								{tool.label}
-								<span class="text-xs text-muted-foreground tabular-nums">
-									~{getBuiltinToolPayloadApproxChars(tool.key)} chars
-								</span>
-							</label>
+			<div class={`space-y-4 ${disabledTools ? 'pointer-events-none opacity-60' : ''}`}>
+				<h3 class="text-sm font-semibold">Backend Tools</h3>
+				<p class="text-xs text-muted-foreground">
+					Routed through the server via <code class="rounded bg-muted px-1 py-0.5 text-xs"
+						>POST /api/tools/execute</code
+					>.
+				</p>
+				{#each backendTools as tool (tool.key)}
+					<div class="flex flex-col gap-1">
+						<div class="flex items-start space-x-3">
+							<Checkbox
+								id={tool.key}
+								checked={!!localConfig[tool.key]}
+								onCheckedChange={(checked) => onConfigChange(tool.key, checked)}
+								class="mt-1"
+							/>
+							<div class="space-y-1">
+								<label
+									for={tool.key}
+									class="flex cursor-pointer items-center gap-1.5 pt-1 pb-0.5 text-sm leading-none font-medium"
+								>
+									{tool.label}
+									<span class="text-xs text-muted-foreground tabular-nums">
+										~{getBuiltinToolPayloadApproxChars(tool.key)} chars
+									</span>
+								</label>
 
-							{#if tool.description}
-								<p class="text-xs text-muted-foreground">{tool.description}</p>
-							{/if}
+								{#if tool.description}
+									<p class="text-xs text-muted-foreground">{tool.description}</p>
+								{/if}
+							</div>
 						</div>
 					</div>
-				</div>
-			{/each}
+				{/each}
+			</div>
 
 			{#if runCommandSessionStore.backendAllowedListLoading}
 				<div class="flex items-center gap-2 text-xs text-muted-foreground">

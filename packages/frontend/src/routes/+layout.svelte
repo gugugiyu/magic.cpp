@@ -11,7 +11,7 @@
 	import { conversationsStore, activeMessages } from '$lib/stores/conversations.svelte';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { isRouterMode, serverStore } from '$lib/stores/server.svelte';
+	import { isRouterMode, serverStore } from '$lib/stores/connection';
 	import { config, settingsStore } from '$lib/stores/settings.svelte';
 	import { applyTheme } from '$lib/utils/theme';
 	import { ModeWatcher } from 'mode-watcher';
@@ -121,6 +121,20 @@
 				serverStore.fetch();
 			});
 		}
+	});
+
+	// Background health polling every 15s when the page is visible.
+	// Keeps connection state fresh for all dependent stores and UI components
+	// without requiring the Settings tab to be mounted.
+	$effect(() => {
+		const interval = setInterval(() => {
+			if (document.visibilityState === 'visible') {
+				untrack(() => {
+					serverStore.fetch(true);
+				});
+			}
+		}, 15000);
+		return () => clearInterval(interval);
 	});
 
 	// Sync settings when server props are loaded
@@ -286,7 +300,7 @@
 
 			<FileTreeSidebar
 				open={filesystemStore.sidebarOpen}
-				onOpenChange={(v) => (filesystemStore.sidebarOpen = v)}
+				onOpenChange={(v: boolean) => (filesystemStore.sidebarOpen = v)}
 			/>
 		</div>
 	</Sidebar.Provider>

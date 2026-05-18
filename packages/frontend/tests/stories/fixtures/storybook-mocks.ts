@@ -1,4 +1,4 @@
-import { serverStore } from '$lib/stores/server.svelte';
+import { serverStore } from '$lib/stores/connection';
 import { modelsStore } from '$lib/stores/models.svelte';
 
 /**

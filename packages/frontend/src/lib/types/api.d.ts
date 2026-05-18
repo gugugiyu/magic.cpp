@@ -22,6 +22,10 @@ export interface ApiChatMessageContentPart {
 		data: string;
 		format: 'wav' | 'mp3';
 	};
+	input_video?: {
+		data: string;
+		format: 'mp4' | 'ogg' | 'auto';
+	};
 }
 
 export interface ApiContextSizeError {
@@ -65,6 +69,22 @@ export interface ApiModelStatus {
  * Model entry from /models endpoint (ROUTER mode)
  * Based on actual API response structure
  */
+/**
+ * Standardized model capabilities (OpenAI-compatible format).
+ * Exposed by llama.cpp (recent PR) and some OpenAI-compatible endpoints
+ * at /v1/models as the `capabilities` field on each model entry.
+ */
+export interface ApiModelCapabilities {
+	input?: {
+		image?: boolean;
+		audio?: boolean;
+		video?: boolean;
+	};
+	output?: {
+		text?: boolean;
+	};
+}
+
 export interface ApiModelDataEntry {
 	/** Model identifier (e.g. "ggml-org/Qwen2.5-Omni-7B-GGUF:latest") */
 	id: string;
@@ -92,6 +112,12 @@ export interface ApiModelDataEntry {
 	upstreamId?: string;
 	/** Human-readable label of the owning upstream (backend-specific extension) */
 	upstreamLabel?: string;
+	/** Type of the owning upstream (e.g. 'llamacpp', 'openai') (backend-specific extension) */
+	upstreamType?: string;
+	/** Standardized capabilities from /v1/models (OpenAI format).
+	 *  e.g. { input: { image: true, audio: false } }
+	 *  Not all endpoints provide this field. */
+	capabilities?: ApiModelCapabilities;
 }
 
 export interface ApiModelDetails {
@@ -194,6 +220,7 @@ export interface ApiLlamaCppServerProps {
 	modalities: {
 		vision: boolean;
 		audio: boolean;
+		video: boolean;
 	};
 	chat_template: string;
 	bos_token: string;
@@ -243,6 +270,9 @@ export interface ApiChatCompletionRequest {
 	// Custom parameters (JSON string)
 	custom?: Record<string, unknown>;
 	timings_per_token?: boolean;
+	// Continuation control (vLLM compat)
+	add_generation_prompt?: boolean;
+	continue_final_message?: boolean;
 }
 
 export interface ApiChatCompletionToolCallFunctionDelta {

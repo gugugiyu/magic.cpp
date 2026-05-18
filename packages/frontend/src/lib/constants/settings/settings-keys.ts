@@ -67,6 +67,8 @@ export const SETTINGS_KEYS = {
 	BUILTIN_TOOL_MUTATING_FILE_TOOLS: 'builtinToolMutatingFileTools',
 	BUILTIN_TOOL_RUN_COMMAND: 'builtinToolRunCommand',
 	BUILTIN_TOOL_TODO_LIST: 'builtinToolTodoList',
+	BUILTIN_TOOL_FOLDER_TOOLS: 'builtinToolFolderTools',
+	AUTO_TOOL_SELECTION: 'autoToolSelection',
 	ALWAYS_SHOW_AGENTIC_TURNS: 'alwaysShowAgenticTurns',
 	AGENTIC_MAX_TOOL_PREVIEW_LINES: 'agenticMaxToolPreviewLines',
 	SHOW_TOOL_CALL_IN_PROGRESS: 'showToolCallInProgress',
@@ -76,6 +78,9 @@ export const SETTINGS_KEYS = {
 	FILTER_RAW_MODE: 'filterRawMode',
 	FILTER_LANGUAGE_PINNER: 'filterLanguagePinner',
 	FILTER_NORMALIZE_MARKDOWN: 'filterNormalizeMarkdown',
+	// Non-UI
+	SHOW_SYSTEM_MESSAGE: 'showSystemMessage',
+	MCP_SERVERS: 'mcpServers',
 	// Developer
 	DISABLE_REASONING_PARSING: 'disableReasoningParsing',
 	EXCLUDE_REASONING_FROM_CONTEXT: 'excludeReasoningFromContext',

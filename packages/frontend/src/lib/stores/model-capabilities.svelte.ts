@@ -1,20 +1,25 @@
 /**
  * modelCapabilityStore - Per-model capability overrides.
  *
- * Allows users to force-enable vision/audio capabilities that the server
+ * Allows users to force-enable vision/audio/video capabilities that the server
  * didn't report (false-negative detection), and to explicitly mark a model
  * as not supporting tool-calling (which currently has no server detection).
  *
  * Semantics:
- *   vision / audio  — force-enable only: override `false` → `true`; cannot suppress server-reported `true`
+ *   vision / audio / video  — force-enable only: override `false` → `true`; cannot suppress server-reported `true`
  *   toolCalling     — user-controlled: defaults to `true` (current behaviour); can be set to `false`
  *
  * Stored flat in localStorage keyed by model ID (e.g. "qwen/qwen3-8b").
  * Same model ID always resolves the same override regardless of endpoint.
  */
 
-import { browser } from '$app/environment';
 import { MODEL_CAPABILITIES_LOCALSTORAGE_KEY } from '$lib/constants';
+import { persisted } from '$lib/stores/persisted.svelte';
+
+const capabilitiesPersisted = persisted<ModelCapabilitiesMap>(
+	MODEL_CAPABILITIES_LOCALSTORAGE_KEY,
+	{}
+);
 
 export interface ModelCapabilityOverride {
 	/** Explicitly disable tool-calling for this model. `undefined` = enabled (default). */
@@ -23,31 +28,17 @@ export interface ModelCapabilityOverride {
 	vision?: boolean;
 	/** Force-enable audio when server reports false. `undefined` = use server value. */
 	audio?: boolean;
+	/** Force-enable video when server reports false. `undefined` = use server value. */
+	video?: boolean;
 }
 
 type ModelCapabilitiesMap = Record<string, ModelCapabilityOverride>;
 
 class ModelCapabilityStore {
-	#overrides = $state<ModelCapabilitiesMap>(this.#loadFromStorage());
-
-	#loadFromStorage(): ModelCapabilitiesMap {
-		if (!browser) return {};
-		try {
-			const stored = localStorage.getItem(MODEL_CAPABILITIES_LOCALSTORAGE_KEY);
-			if (stored) return JSON.parse(stored) as ModelCapabilitiesMap;
-		} catch {
-			// ignore
-		}
-		return {};
-	}
+	#overrides = $state<ModelCapabilitiesMap>(capabilitiesPersisted.value);
 
 	#saveToStorage(): void {
-		if (!browser) return;
-		try {
-			localStorage.setItem(MODEL_CAPABILITIES_LOCALSTORAGE_KEY, JSON.stringify(this.#overrides));
-		} catch {
-			// ignore
-		}
+		capabilitiesPersisted.value = this.#overrides;
 	}
 
 	getOverride(modelId: string): ModelCapabilityOverride {
@@ -91,10 +82,26 @@ class ModelCapabilityStore {
 		this.#saveToStorage();
 	}
 
+	/**
+	 * Effective video capability: true if server reported true OR user force-enabled.
+	 * @param serverDetected - the value reported by /props
+	 */
+	isVideoEnabled(modelId: string, serverDetected: boolean): boolean {
+		return serverDetected || (this.#overrides[modelId]?.video ?? false);
+	}
+
 	setAudio(modelId: string, enabled: boolean): void {
 		this.#overrides = {
 			...this.#overrides,
 			[modelId]: { ...this.getOverride(modelId), audio: enabled || undefined }
+		};
+		this.#saveToStorage();
+	}
+
+	setVideo(modelId: string, enabled: boolean): void {
+		this.#overrides = {
+			...this.#overrides,
+			[modelId]: { ...this.getOverride(modelId), video: enabled || undefined }
 		};
 		this.#saveToStorage();
 	}

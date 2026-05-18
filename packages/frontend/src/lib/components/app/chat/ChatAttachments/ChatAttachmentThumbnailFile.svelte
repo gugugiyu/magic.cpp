@@ -1,6 +1,14 @@
 <script lang="ts">
+	import { Music, Video } from '@lucide/svelte';
 	import { ActionIconRemove } from '$lib/components/app';
-	import { formatFileSize, getFileTypeLabel, getPreviewText, isTextFile } from '$lib/utils';
+	import {
+		formatFileSize,
+		getFileTypeLabel,
+		getPreviewText,
+		isAudioFile,
+		isTextFile,
+		isVideoFile
+	} from '$lib/utils';
 	import { AttachmentType } from '$lib/enums';
 
 	interface Props {
@@ -31,6 +39,8 @@
 	}: Props = $props();
 
 	let isText = $derived(isTextFile(attachment, uploadedFile));
+	let isAudio = $derived(isAudioFile(attachment, uploadedFile));
+	let isVideo = $derived(isVideoFile(attachment, uploadedFile));
 
 	let fileTypeLabel = $derived.by(() => {
 		if (uploadedFile?.type) {
@@ -137,7 +147,13 @@
 		<div
 			class="flex h-8 w-8 items-center justify-center rounded bg-primary/10 text-xs font-medium text-primary"
 		>
-			{fileTypeLabel}
+			{#if isAudio}
+				<Music class="h-4 w-4 text-white/70" />
+			{:else if isVideo}
+				<Video class="h-4 w-4 text-white/70" />
+			{:else}
+				{fileTypeLabel}
+			{/if}
 		</div>
 
 		<div class="flex flex-col gap-0.5">

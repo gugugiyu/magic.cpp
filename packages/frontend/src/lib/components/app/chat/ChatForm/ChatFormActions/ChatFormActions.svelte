@@ -4,6 +4,7 @@
 	import {
 		ChatFormActionAttachmentsDropdown,
 		ChatFormActionAttachmentsSheet,
+		ChatFormActionBuiltinTools,
 		ChatFormActionRecord,
 		ChatFormActionSubmit,
 		McpServersSelector,
@@ -21,7 +22,7 @@
 		selectedModelId,
 		propsCacheVersion
 	} from '$lib/stores/models.svelte';
-	import { isRouterMode, serverError } from '$lib/stores/server.svelte';
+	import { isRouterMode, serverError } from '$lib/stores/connection';
 	import { chatStore } from '$lib/stores/chat.svelte';
 	import {
 		activeMessages,
@@ -30,7 +31,7 @@
 	} from '$lib/stores/conversations.svelte';
 	import { todoStore } from '$lib/stores/todos.svelte';
 	import { IsMobile } from '$lib/hooks/is-mobile.svelte';
-	import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
+	import { subagentConfigStore } from '$lib/stores/subagent';
 	import { ListChecks } from '@lucide/svelte';
 	import TokenCounter from '../TokenCounter.svelte';
 	import TokenPocket from '../TokenPocket.svelte';
@@ -76,7 +77,7 @@
 
 	let currentConfig = $derived(config());
 	let isRouter = $derived(isRouterMode());
-	let isOffline = $derived(!!serverError());
+	let isOffline = $derived(serverError() && !serverError()?.includes('(/props)'));
 
 	let conversationModel = $derived(
 		chatStore.getConversationModel(activeMessages() as DatabaseMessage[])
@@ -85,6 +86,8 @@
 	$effect(() => {
 		if (conversationModel) {
 			modelsStore.selectModelByName(conversationModel);
+		} else if (!isRouter && !modelsStore.selectedModelId && modelOptions().length > 0) {
+			modelsStore.selectModelById(modelOptions()[0].id);
 		} else if (isRouter && !modelsStore.selectedModelId && modelsStore.loadedModelIds.length > 0) {
 			// auto-select the first loaded model only when nothing is selected yet
 			const first = modelOptions().find((m) => modelsStore.loadedModelIds.includes(m.model));
@@ -98,6 +101,14 @@
 		if (activeModelId) {
 			propsCacheVersion();
 			return modelsStore.modelSupportsAudio(activeModelId);
+		}
+		return false;
+	});
+
+	let hasVideoModality = $derived.by(() => {
+		if (activeModelId) {
+			propsCacheVersion();
+			return modelsStore.modelSupportsVideo(activeModelId);
 		}
 		return false;
 	});
@@ -145,7 +156,7 @@
 	});
 
 	let subagentModel = $derived.by(() => {
-		if (!subagentConfigStore.isConfigured) return null;
+		if (!subagentConfigStore.isConfigured || !config().builtinToolCallSubagent) return null;
 		const model = subagentConfigStore.getModel();
 		return model.split('/').pop() ?? model;
 	});
@@ -242,6 +253,7 @@
 			<ChatFormActionAttachmentsSheet
 				{disabled}
 				{hasAudioModality}
+				{hasVideoModality}
 				{hasVisionModality}
 				{hasMcpPromptsSupport}
 				{hasMcpResourcesSupport}
@@ -255,6 +267,7 @@
 			<ChatFormActionAttachmentsDropdown
 				{disabled}
 				{hasAudioModality}
+				{hasVideoModality}
 				{hasVisionModality}
 				{hasMcpPromptsSupport}
 				{hasMcpResourcesSupport}
@@ -267,6 +280,8 @@
 		{/if}
 
 		<McpServersSelector {disabled} onSettingsClick={() => goto('#/settings/mcp')} />
+
+		<ChatFormActionBuiltinTools {disabled} />
 
 		{#if hasTodos}
 			<button
@@ -285,7 +300,7 @@
 	<div class="ml-auto flex items-center gap-1.5">
 		{#if subagentModel}
 			<span
-				class="hidden items-center gap-1 rounded-full border border-border/50 bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground sm:flex"
+				class="hidden items-center gap-1 rounded-sm border border-border/50 bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground sm:flex"
 				title="Subagent model"
 			>
 				<span class="h-1.5 w-1.5 rounded-full bg-primary/60"></span>

@@ -6,6 +6,7 @@
 // API types
 export type {
 	ApiChatMessageContentPart,
+	ApiModelCapabilities,
 	ApiContextSizeError,
 	ApiErrorResponse,
 	ApiChatMessageData,
@@ -56,6 +57,7 @@ export type {
 	McpServerOverride,
 	DatabaseConversation,
 	DatabaseMessageExtraAudioFile,
+	DatabaseMessageExtraVideoFile,
 	DatabaseMessageExtraImageFile,
 	DatabaseMessageExtraLegacyContext,
 	DatabaseMessageExtraMcpPrompt,
@@ -81,7 +83,11 @@ export type {
 	ParameterValue,
 	ParameterRecord,
 	ParameterInfo,
-	SyncableParameter
+	SyncableParameter,
+	SettingsEntry,
+	SettingsSectionTitle,
+	SettingsSectionEntry,
+	SettingsSection
 } from './settings';
 
 // Common types

@@ -24,12 +24,20 @@ import { toast } from 'svelte-sonner';
 import { DatabaseService } from '$lib/services/database.service';
 import { todoStore } from '$lib/stores/todos.svelte';
 import { config } from '$lib/stores/settings.svelte';
-import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
-import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
+import { subagentSessionStore } from '$lib/stores/subagent';
+import { selectedModelName } from '$lib/stores/models.svelte';
+import { TITLE_GENERATION } from '$lib/constants';
+import { summarizeConversationTitle } from '$lib/api/conversations.api';
+import {
+	createFolder,
+	getAllFolders,
+	updateFolder as updateFolderApi,
+	deleteFolder as deleteFolderApi,
+	getFolderConversations
+} from '$lib/api/folders.api';
 import {
 	filterByLeafNodeId,
 	findLeafNode,
-	runLegacyMigration,
 	generateConversationTitle,
 	truncateToWords
 } from '$lib/utils';
@@ -48,7 +56,10 @@ import {
 	MULTIPLE_UNDERSCORE_REGEX,
 	MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY
 } from '$lib/constants';
+import { persisted } from '$lib/stores/persisted.svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+
+const mcpDefaults = persisted<McpServerOverride[]>(MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY, []);
 
 export interface ConversationTreeItem {
 	conversation: DatabaseConversation;
@@ -73,6 +84,9 @@ class ConversationsStore {
 	/** Messages in the active conversation (filtered by currNode path) */
 	activeMessages = $state<DatabaseMessage[]>([]);
 
+	/** All messages in the active conversation (unfiltered, for sibling navigation) */
+	allActiveMessages = $state<DatabaseMessage[]>([]);
+
 	/** Whether the store has been initialized */
 	isInitialized = $state(false);
 
@@ -88,37 +102,27 @@ class ConversationsStore {
 	/** IDs of conversations currently being summarized for renaming */
 	summarizingConversationIds = $state<SvelteSet<string>>(new SvelteSet());
 
+	/** List of all folders */
+	folders = $state<DatabaseFolder[]>([]);
+
+	/** Map of folder ID -> conversations in that folder */
+	folderConversations = $state<Map<string, DatabaseConversation[]>>(new Map());
+
 	/** Pending MCP server overrides for new conversations (before first message) */
 	pendingMcpServerOverrides = $state<McpServerOverride[]>(ConversationsStore.loadMcpDefaults());
 
 	/** Load MCP default overrides from localStorage */
 	private static loadMcpDefaults(): McpServerOverride[] {
-		if (typeof globalThis.localStorage === 'undefined') return [];
-		try {
-			const raw = localStorage.getItem(MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY);
-			if (!raw) return [];
-			const parsed = JSON.parse(raw);
-			if (!Array.isArray(parsed)) return [];
-			return parsed.filter(
-				(o: unknown) => typeof o === 'object' && o !== null && 'serverId' in o && 'enabled' in o
-			) as McpServerOverride[];
-		} catch {
-			return [];
-		}
+		return Array.isArray(mcpDefaults.value) ? mcpDefaults.value : [];
 	}
 
 	/** Persist MCP default overrides to localStorage */
 	private saveMcpDefaults(): void {
-		if (typeof globalThis.localStorage === 'undefined') return;
 		const plain = this.pendingMcpServerOverrides.map((o) => ({
 			serverId: o.serverId,
 			enabled: o.enabled
 		}));
-		if (plain.length > 0) {
-			localStorage.setItem(MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY, JSON.stringify(plain));
-		} else {
-			localStorage.removeItem(MCP_DEFAULT_ENABLED_LOCALSTORAGE_KEY);
-		}
+		mcpDefaults.value = plain;
 	}
 
 	/** Callback for title update confirmation dialog */
@@ -151,9 +155,10 @@ class ConversationsStore {
 		try {
 			// @deprecated Legacy migration for old marker-based messages.
 			// Remove once all users have migrated to the structured format.
-			await runLegacyMigration();
+			// await runLegacyMigration();
 
 			await this.loadConversations();
+			await this.loadFolders();
 			this.isInitialized = true;
 		} catch (error) {
 			console.error('Failed to initialize conversations:', error);
@@ -256,11 +261,17 @@ class ConversationsStore {
 	/**
 	 * Creates a new conversation and navigates to it
 	 * @param name - Optional name for the conversation
+	 * @param folderId - Optional folder ID to assign the conversation to
 	 * @returns The ID of the created conversation
 	 */
-	async createConversation(name?: string): Promise<string> {
+	async createConversation(name?: string, folderId?: string | null): Promise<string> {
 		const conversationName = name || `Chat ${new Date().toLocaleString()}`;
 		const conversation = await DatabaseService.createConversation(conversationName);
+
+		if (folderId) {
+			conversation.folderId = folderId;
+			await DatabaseService.updateConversation(conversation.id, { folderId });
+		}
 
 		if (this.pendingMcpServerOverrides.length > 0) {
 			// Deep clone to plain objects (Svelte 5 $state uses Proxies which can't be cloned to IndexedDB)
@@ -276,6 +287,13 @@ class ConversationsStore {
 		}
 
 		this.conversations = [conversation, ...this.conversations];
+
+		if (folderId) {
+			const existingConvs = this.folderConversations.get(folderId) ?? [];
+			this.folderConversations.set(folderId, [...existingConvs, conversation]);
+			this.folderConversations = new Map(this.folderConversations);
+		}
+
 		this.activeConversation = conversation;
 		this.activeMessages = [];
 		this.lastCompactionSummaryId = null;
@@ -294,7 +312,6 @@ class ConversationsStore {
 	async loadConversation(convId: string): Promise<boolean> {
 		try {
 			const conversation = await DatabaseService.getConversation(convId);
-
 			if (!conversation) {
 				return false;
 			}
@@ -304,6 +321,7 @@ class ConversationsStore {
 
 			if (conversation.currNode) {
 				const allMessages = await DatabaseService.getConversationMessages(convId);
+				this.allActiveMessages = allMessages;
 				const filteredMessages = filterByLeafNodeId(
 					allMessages,
 					conversation.currNode,
@@ -312,6 +330,7 @@ class ConversationsStore {
 				this.activeMessages = filteredMessages;
 			} else {
 				const messages = await DatabaseService.getConversationMessages(convId);
+				this.allActiveMessages = messages;
 				this.activeMessages = messages;
 			}
 			this.lastCompactionSummaryId = null;
@@ -330,6 +349,7 @@ class ConversationsStore {
 	clearActiveConversation(): void {
 		this.activeConversation = null;
 		this.activeMessages = [];
+		this.allActiveMessages = [];
 		this.lastCompactionSummaryId = null;
 		this.lastCompactionTokensSaved = null;
 		// reload MCP defaults so new chats inherit persisted state
@@ -342,17 +362,25 @@ class ConversationsStore {
 	 */
 	async deleteConversation(convId: string, options?: { deleteWithForks?: boolean }): Promise<void> {
 		try {
-			await DatabaseService.deleteConversation(convId, options);
-			await todoStore.clearTodos(convId);
+			// Clear in-memory todo state before deleting to avoid 404 on backend update
+			todoStore.conversationTodos.delete(convId);
+			todoStore.loadedConversations.delete(convId);
 			subagentSessionStore.clearSessionsForConversation(convId);
+
+			await DatabaseService.deleteConversation(convId, options);
+
+			// Remove from in-memory state immediately to prevent stale checks (e.g., TodoPocket loadTodos)
+			this.conversations = this.conversations.filter((c) => c.id !== convId);
+
+			if (this.activeConversation?.id === convId) {
+				this.clearActiveConversation();
+			}
 
 			// Re-fetch from backend to ensure in-memory state is consistent
 			await this.loadConversations();
 
-			// If the active conversation was deleted, clear it and navigate home
-			const stillExists = this.conversations.some((c) => c.id === convId);
-			if (!stillExists && this.activeConversation?.id === convId) {
-				this.clearActiveConversation();
+			// Navigate home if the active conversation was deleted
+			if (this.activeConversation === null) {
 				await goto(`?new_chat=true#/`);
 			}
 
@@ -404,6 +432,7 @@ class ConversationsStore {
 		if (!this.activeConversation) return;
 
 		const allMessages = await DatabaseService.getConversationMessages(this.activeConversation.id);
+		this.allActiveMessages = allMessages;
 
 		if (allMessages.length === 0) {
 			this.activeMessages = [];
@@ -496,17 +525,10 @@ class ConversationsStore {
 	}
 
 	/**
-	 * Summarizes a conversation via the subagent and renames it.
+	 * Summarizes a conversation using the main model and renames it.
 	 * @param convId - The conversation ID to summarize and rename
 	 */
 	async summarizeAndRenameConversation(convId: string): Promise<void> {
-		if (!subagentConfigStore.isConfigured) {
-			toast.warning(
-				'Subagent is not configured. Please set up the subagent in Settings → Connection.'
-			);
-			return;
-		}
-
 		try {
 			const messages = await DatabaseService.getConversationMessages(convId);
 			if (messages.length === 0) {
@@ -517,59 +539,31 @@ class ConversationsStore {
 			this.summarizingConversationIds.add(convId);
 
 			const transcript = messages
-				.filter((m) => m.role === MessageRole.USER || m.role === MessageRole.ASSISTANT)
+				.filter(
+					(m) =>
+						m.role === MessageRole.USER ||
+						(m.role === MessageRole.ASSISTANT && m.content.trim().length > 0)
+				)
 				.map((m) => `${m.role === MessageRole.USER ? 'User' : 'Assistant'}: ${m.content}`)
 				.join('\n\n');
 
-			const systemPrompt =
-				'You are a helpful assistant that creates concise conversation titles. Respond with ONLY the title text in English, maximum 10 words. Do not use quotes or punctuation. Just the title.';
-			const userPrompt = `Summarize the following conversation into a concise title (max 10 words, English only):\n\n${transcript}`;
-
-			const subagentModelId = subagentConfigStore.getModel();
-			const endpoint = subagentConfigStore.getEndpoint();
-			const apiKey = subagentConfigStore.getApiKey();
-			const url = `${endpoint}/v1/chat/completions`;
-			const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-			if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
-
-			const requestBody = {
-				model: subagentModelId,
-				messages: [
-					{ role: 'system', content: systemPrompt },
-					{ role: 'user', content: userPrompt }
-				],
-				stream: false
-			};
-
-			const response = await fetch(url, {
-				method: 'POST',
-				headers,
-				body: JSON.stringify(requestBody)
-			});
-
-			if (!response.ok) {
-				const errorText = await response.text().catch(() => 'Unknown error');
-				console.error(`[SummarizeTitle] Failed (${response.status}): ${errorText}`);
-				toast.error('Failed to summarize conversation');
+			const model = selectedModelName();
+			if (!model) {
+				toast.warning('No model selected. Please select a model first.');
 				return;
 			}
 
-			const data = (await response.json()) as {
-				choices?: { message?: { content?: string | null } }[];
-			};
-
-			const content = data.choices?.[0]?.message?.content;
-			if (!content) {
-				toast.error('No summary returned from subagent');
-				return;
-			}
-
-			let title = content.trim().replace(/^["']|["']$/g, '');
+			let title = await summarizeConversationTitle(model, transcript);
+			title = title
+				.replace(TITLE_GENERATION.PREFIX_PATTERN, '')
+				.replace(TITLE_GENERATION.QUOTE_PATTERN, '');
 			title = truncateToWords(title, 10);
 
-			if (title) {
+			if (title && title.length >= TITLE_GENERATION.MIN_LENGTH) {
 				await this.updateConversationName(convId, title);
 				toast.success('Conversation renamed');
+			} else {
+				await this.updateConversationName(convId, TITLE_GENERATION.FALLBACK);
 			}
 		} catch (error) {
 			console.error('Failed to summarize conversation:', error);
@@ -705,6 +699,7 @@ class ConversationsStore {
 	/**
 	 * Sets or removes MCP server override for the active conversation.
 	 * If no conversation exists, stores as pending override.
+	 * Preserves disabledTools when updating the enabled flag.
 	 * @param serverId - The server ID to override
 	 * @param enabled - The enabled state, or undefined to remove override
 	 */
@@ -718,7 +713,8 @@ class ConversationsStore {
 		const currentOverrides = (this.activeConversation.mcpServerOverrides || []).map(
 			(o: McpServerOverride) => ({
 				serverId: o.serverId,
-				enabled: o.enabled
+				enabled: o.enabled,
+				disabledTools: o.disabledTools
 			})
 		);
 		let newOverrides: McpServerOverride[];
@@ -731,7 +727,11 @@ class ConversationsStore {
 			);
 			if (existingIndex >= 0) {
 				newOverrides = [...currentOverrides];
-				newOverrides[existingIndex] = { serverId, enabled };
+				newOverrides[existingIndex] = {
+					...newOverrides[existingIndex],
+					serverId,
+					enabled
+				};
 			} else {
 				newOverrides = [...currentOverrides, { serverId, enabled }];
 			}
@@ -756,6 +756,7 @@ class ConversationsStore {
 
 	/**
 	 * Sets or removes a pending MCP server override (for new conversations).
+	 * Preserves disabledTools when updating the enabled flag.
 	 */
 	private setPendingMcpServerOverride(serverId: string, enabled: boolean | undefined): void {
 		if (enabled === undefined) {
@@ -768,12 +769,123 @@ class ConversationsStore {
 			);
 			if (existingIndex >= 0) {
 				const newOverrides = [...this.pendingMcpServerOverrides];
-				newOverrides[existingIndex] = { serverId, enabled };
+				newOverrides[existingIndex] = {
+					...newOverrides[existingIndex],
+					serverId,
+					enabled
+				};
 				this.pendingMcpServerOverrides = newOverrides;
 			} else {
 				this.pendingMcpServerOverrides = [...this.pendingMcpServerOverrides, { serverId, enabled }];
 			}
 		}
+		this.saveMcpDefaults();
+	}
+
+	/**
+	 * Checks if a specific MCP tool is enabled for the active conversation.
+	 * Tools are enabled by default unless explicitly listed in disabledTools.
+	 * @param serverId - The server ID the tool belongs to
+	 * @param toolName - The tool name to check
+	 * @returns True if the tool is enabled for this conversation
+	 */
+	isMcpToolEnabledForChat(serverId: string, toolName: string): boolean {
+		const override = this.getMcpServerOverride(serverId);
+		if (!override?.disabledTools) return true;
+		return !override.disabledTools.includes(toolName);
+	}
+
+	/**
+	 * Toggles an MCP tool's enabled state for the active conversation.
+	 * If no conversation exists, stores as pending override.
+	 * @param serverId - The server ID the tool belongs to
+	 * @param toolName - The tool name to toggle
+	 */
+	async toggleMcpToolForChat(serverId: string, toolName: string): Promise<void> {
+		if (!this.activeConversation) {
+			this.setPendingMcpToolOverride(serverId, toolName);
+			return;
+		}
+
+		// Clone to plain objects to avoid Proxy serialization issues with IndexedDB
+		const currentOverrides = (this.activeConversation.mcpServerOverrides || []).map(
+			(o: McpServerOverride) => ({
+				serverId: o.serverId,
+				enabled: o.enabled,
+				disabledTools: o.disabledTools
+			})
+		);
+
+		const existingIndex = currentOverrides.findIndex(
+			(o: McpServerOverride) => o.serverId === serverId
+		);
+
+		let newOverrides: McpServerOverride[];
+
+		if (existingIndex >= 0) {
+			newOverrides = [...currentOverrides];
+			const existing = newOverrides[existingIndex];
+			const currentDisabled = existing.disabledTools ?? [];
+			const disabledIndex = currentDisabled.indexOf(toolName);
+			const nextDisabled =
+				disabledIndex >= 0
+					? currentDisabled.filter((_, i) => i !== disabledIndex)
+					: [...currentDisabled, toolName];
+			newOverrides[existingIndex] = {
+				...existing,
+				disabledTools: nextDisabled
+			};
+		} else {
+			// Server override didn't exist yet; create one with the tool disabled
+			newOverrides = [...currentOverrides, { serverId, enabled: false, disabledTools: [toolName] }];
+		}
+
+		await DatabaseService.updateConversation(this.activeConversation.id, {
+			mcpServerOverrides: newOverrides.length > 0 ? newOverrides : undefined
+		});
+
+		this.activeConversation = {
+			...this.activeConversation,
+			mcpServerOverrides: newOverrides.length > 0 ? newOverrides : undefined
+		};
+
+		const convIndex = this.conversations.findIndex((c) => c.id === this.activeConversation!.id);
+		if (convIndex !== -1) {
+			this.conversations[convIndex].mcpServerOverrides =
+				newOverrides.length > 0 ? newOverrides : undefined;
+			this.conversations = [...this.conversations];
+		}
+	}
+
+	/**
+	 * Sets or removes a pending MCP tool override (for new conversations).
+	 */
+	private setPendingMcpToolOverride(serverId: string, toolName: string): void {
+		const existingIndex = this.pendingMcpServerOverrides.findIndex((o) => o.serverId === serverId);
+
+		let newOverrides: McpServerOverride[];
+
+		if (existingIndex >= 0) {
+			newOverrides = [...this.pendingMcpServerOverrides];
+			const existing = newOverrides[existingIndex];
+			const currentDisabled = existing.disabledTools ?? [];
+			const disabledIndex = currentDisabled.indexOf(toolName);
+			const nextDisabled =
+				disabledIndex >= 0
+					? currentDisabled.filter((_, i) => i !== disabledIndex)
+					: [...currentDisabled, toolName];
+			newOverrides[existingIndex] = {
+				...existing,
+				disabledTools: nextDisabled
+			};
+		} else {
+			newOverrides = [
+				...this.pendingMcpServerOverrides,
+				{ serverId, enabled: false, disabledTools: [toolName] }
+			];
+		}
+
+		this.pendingMcpServerOverrides = newOverrides;
 		this.saveMcpDefaults();
 	}
 
@@ -803,6 +915,166 @@ class ConversationsStore {
 	}
 
 	/**
+	 *
+	 *
+	 * Folder Management
+	 *
+	 *
+	 */
+
+	/**
+	 * Loads all folders from the backend.
+	 */
+	async loadFolders(): Promise<void> {
+		try {
+			this.folders = await getAllFolders();
+		} catch (error) {
+			console.error('Failed to load folders:', error);
+		}
+	}
+
+	/**
+	 * Creates a new folder.
+	 */
+	async createFolder(name: string, description?: string): Promise<DatabaseFolder | null> {
+		try {
+			const folder = await createFolder(name, description);
+			this.folders = [folder, ...this.folders];
+			toast.success('Folder created');
+			return folder;
+		} catch (error) {
+			console.error('Failed to create folder:', error);
+			toast.error('Failed to create folder');
+			return null;
+		}
+	}
+
+	/**
+	 * Updates a folder.
+	 */
+	async updateFolder(
+		id: string,
+		updates: { name?: string; description?: string; summary?: string }
+	): Promise<boolean> {
+		try {
+			const updated = await updateFolderApi(id, updates);
+			const index = this.folders.findIndex((f) => f.id === id);
+			if (index !== -1) {
+				this.folders[index] = updated;
+				this.folders = [...this.folders];
+			}
+			return true;
+		} catch (error) {
+			console.error('Failed to update folder:', error);
+			toast.error('Failed to update folder');
+			return false;
+		}
+	}
+
+	/**
+	 * Deletes a folder.
+	 */
+	async deleteFolder(id: string): Promise<boolean> {
+		try {
+			await deleteFolderApi(id);
+			this.folders = this.folders.filter((f) => f.id !== id);
+			this.conversations = this.conversations.map((c) =>
+				c.folderId === id ? { ...c, folderId: null } : c
+			);
+			this.folderConversations.delete(id);
+			this.folderConversations = new Map(this.folderConversations);
+			toast.success('Folder deleted');
+			return true;
+		} catch (error) {
+			console.error('Failed to delete folder:', error);
+			toast.error('Failed to delete folder');
+			return false;
+		}
+	}
+
+	/**
+	 * Moves a conversation to a folder.
+	 */
+	async moveConversationToFolder(convId: string, folderId: string | null): Promise<boolean> {
+		try {
+			await DatabaseService.updateConversation(convId, { folderId });
+			const convIndex = this.conversations.findIndex((c) => c.id === convId);
+			if (convIndex !== -1) {
+				const oldFolderId = this.conversations[convIndex].folderId;
+				this.conversations[convIndex].folderId = folderId;
+				this.conversations = [...this.conversations];
+
+				if (oldFolderId) {
+					const oldConvs = this.folderConversations.get(oldFolderId) ?? [];
+					this.folderConversations.set(
+						oldFolderId,
+						oldConvs.filter((c) => c.id !== convId)
+					);
+				}
+				if (folderId) {
+					const conv = this.conversations[convIndex];
+					const newConvs = this.folderConversations.get(folderId) ?? [];
+					this.folderConversations.set(folderId, [...newConvs, conv]);
+				}
+				this.folderConversations = new Map(this.folderConversations);
+			}
+			if (this.activeConversation?.id === convId) {
+				this.activeConversation = { ...this.activeConversation, folderId };
+			}
+			toast.success(folderId ? 'Moved to folder' : 'Removed from folder');
+			return true;
+		} catch (error) {
+			console.error('Failed to move conversation to folder:', error);
+			toast.error('Failed to move conversation to folder');
+			return false;
+		}
+	}
+
+	/**
+	 * Gets the folder for a conversation.
+	 */
+	getFolderForConversation(convId: string): DatabaseFolder | undefined {
+		const conv = this.conversations.find((c) => c.id === convId);
+		if (!conv?.folderId) return undefined;
+		return this.folders.find((f) => f.id === conv.folderId);
+	}
+
+	/**
+	 * Gets conversations in a folder.
+	 */
+	async loadFolderConversations(folderId: string): Promise<DatabaseConversation[]> {
+		try {
+			const convs = await getFolderConversations(folderId);
+			this.folderConversations.set(folderId, convs);
+			this.folderConversations = new Map(this.folderConversations);
+			return convs;
+		} catch (error) {
+			console.error('Failed to load folder conversations:', error);
+			return [];
+		}
+	}
+
+	/**
+	 * Gets folder memory (summary) for a conversation's folder.
+	 * Returns null if folder memory is disabled, conversation has no folder, or folder has no summary.
+	 */
+	getFolderMemoryForConversation(convId: string): string | null {
+		if (!config().folderMemoryEnabled) return null;
+		const folder = this.getFolderForConversation(convId);
+		if (!folder) return null;
+		if (!folder.summary || folder.summary.trim().length === 0) return null;
+		return folder.summary;
+	}
+
+	/**
+	 *
+	 *
+	 * Fork Conversation
+	 *
+	 *
+	 */
+
+	/**
 	 * Forks a conversation at a specific message, creating a new conversation
 	 * containing messages from root up to the target message, then navigates to it.
 	 *
@@ -817,6 +1089,7 @@ class ConversationsStore {
 		if (!this.activeConversation) return null;
 
 		try {
+			const sourceFolderId = this.activeConversation.folderId;
 			const newConv = await DatabaseService.forkConversation(
 				this.activeConversation.id,
 				messageId,
@@ -824,6 +1097,10 @@ class ConversationsStore {
 			);
 
 			this.conversations = [newConv, ...this.conversations];
+
+			if (sourceFolderId) {
+				await this.moveConversationToFolder(newConv.id, sourceFolderId);
+			}
 
 			await goto(`#/chat/${newConv.id}`);
 

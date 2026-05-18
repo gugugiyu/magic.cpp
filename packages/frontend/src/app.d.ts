@@ -12,6 +12,7 @@ import type {
 	ApiChatCompletionToolCallDelta,
 	ApiChatMessageData,
 	ApiChatMessageContentPart,
+	ApiModelCapabilities,
 	ApiContextSizeError,
 	ApiErrorResponse,
 	ApiLlamaCppServerProps,
@@ -37,6 +38,7 @@ import type {
 	ChatMessageTimings,
 	// Database types
 	DatabaseConversation,
+	DatabaseFolder,
 	DatabaseMessage,
 	DatabaseMessageExtra,
 	DatabaseMessageExtraAudioFile,
@@ -76,6 +78,7 @@ declare global {
 		ApiChatCompletionToolCallDelta,
 		ApiChatMessageData,
 		ApiChatMessageContentPart,
+		ApiModelCapabilities,
 		ApiContextSizeError,
 		ApiErrorResponse,
 		ApiLlamaCppServerProps,
@@ -101,6 +104,7 @@ declare global {
 		ChatUploadedFile,
 		// Database types
 		DatabaseConversation,
+		DatabaseFolder,
 		DatabaseMessage,
 		DatabaseMessageExtra,
 		DatabaseMessageExtraAudioFile,

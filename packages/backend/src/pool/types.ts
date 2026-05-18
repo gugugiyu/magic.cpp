@@ -18,6 +18,8 @@ export interface PooledModel {
 	upstreamId: string;
 	/** Human-readable label of the owning upstream */
 	upstreamLabel: string;
+	/** Type of the owning upstream (e.g. 'llamacpp', 'openai') */
+	upstreamType: string;
 	/** Raw extra fields from the upstream response */
 	[key: string]: unknown;
 }

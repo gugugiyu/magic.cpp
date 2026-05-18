@@ -5,7 +5,6 @@
 
 import { browser } from '$app/environment';
 import { MimeTypeApplication, MimeTypeImage } from '$lib/enums';
-import * as pdfjs from 'pdfjs-dist';
 import { createModuleLogger } from '$lib/utils/logger';
 
 const logger = createModuleLogger('pdf');
@@ -14,9 +13,18 @@ type TextContent = {
 	items: Array<{ str: string }>;
 };
 
+let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
+
+async function getPdfjs(): Promise<typeof import('pdfjs-dist')> {
+	if (!pdfjsPromise) {
+		pdfjsPromise = import('pdfjs-dist');
+	}
+	return pdfjsPromise;
+}
+
 if (browser) {
-	import('pdfjs-dist/build/pdf.worker.min.mjs?raw')
-		.then((workerModule) => {
+	Promise.all([getPdfjs(), import('pdfjs-dist/build/pdf.worker.min.mjs?raw')])
+		.then(([pdfjs, workerModule]) => {
 			const workerBlob = new Blob([workerModule.default], {
 				type: 'application/javascript'
 			});
@@ -60,6 +68,7 @@ export async function convertPDFToText(file: File): Promise<string> {
 	}
 
 	try {
+		const pdfjs = await getPdfjs();
 		const buffer = await getFileAsBuffer(file);
 		const pdf = await pdfjs.getDocument(buffer).promise;
 		const numPages = pdf.numPages;
@@ -97,6 +106,7 @@ export async function convertPDFToImage(file: File, scale: number = 1.5): Promis
 	}
 
 	try {
+		const pdfjs = await getPdfjs();
 		const buffer = await getFileAsBuffer(file);
 		const doc = await pdfjs.getDocument(buffer).promise;
 		const pages: Promise<string>[] = [];

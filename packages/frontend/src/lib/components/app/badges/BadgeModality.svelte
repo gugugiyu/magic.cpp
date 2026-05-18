@@ -3,7 +3,7 @@
 	import { MODALITY_ICONS, MODALITY_LABELS } from '$lib/constants';
 	import { cn } from '$lib/components/ui/utils';
 
-	type DisplayableModality = ModelModality.VISION | ModelModality.AUDIO;
+	type DisplayableModality = ModelModality.VISION | ModelModality.AUDIO | ModelModality.VIDEO;
 
 	interface Props {
 		modalities: ModelModality[];
@@ -12,10 +12,10 @@
 
 	let { modalities, class: className = '' }: Props = $props();
 
-	// Filter to only modalities that have icons (VISION, AUDIO)
 	const displayableModalities = $derived(
 		modalities.filter(
-			(m): m is DisplayableModality => m === ModelModality.VISION || m === ModelModality.AUDIO
+			(m): m is DisplayableModality =>
+				m === ModelModality.VISION || m === ModelModality.AUDIO || m === ModelModality.VIDEO
 		)
 	);
 </script>
@@ -29,6 +29,7 @@
 			'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium',
 			modality === ModelModality.VISION && 'bg-info-bg text-info',
 			modality === ModelModality.AUDIO && 'bg-purple-bg text-purple',
+			modality === ModelModality.VIDEO && 'bg-orange-bg text-orange',
 			className
 		)}
 	>

@@ -9,3 +9,4 @@ export const MODEL_CAPABILITIES_LOCALSTORAGE_KEY = 'LlamaCppWebui.modelCapabilit
 export const SKILLS_LOCALSTORAGE_KEY = 'LlamaCppWebui.skillStates';
 export const SESSION_COMMANDS_LOCALSTORAGE_KEY = 'LlamaCppWebui.sessionCommands';
 export const DEFAULT_PRESET_LOCALSTORAGE_KEY = 'LlamaCppWebui.defaultPreset';
+export const AUTO_TOOL_SELECTION_TOOLS_KEY = 'LlamaCppWebui.autoToolSelectionTools';

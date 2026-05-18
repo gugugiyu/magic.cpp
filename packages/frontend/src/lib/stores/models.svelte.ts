@@ -1,16 +1,20 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 import { ServerModelStatus, ModelModality } from '$lib/enums';
-import { ModelsService, PropsService } from '$lib/services';
-import { serverStore } from '$lib/stores/server.svelte';
+import { ModelsService } from '$lib/services/models.service';
+import { PropsService } from '$lib/services/props.service';
+import { serverStore } from '$lib/stores/connection';
 import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
 import { TTLCache } from '$lib/utils';
 import {
 	MODEL_PROPS_CACHE_TTL_MS,
 	MODEL_PROPS_CACHE_MAX_ENTRIES,
-	FAVORITE_MODELS_LOCALSTORAGE_KEY,
-	SELECTED_MODEL_LOCALSTORAGE_KEY
+	FAVORITE_MODELS_LOCALSTORAGE_KEY
 } from '$lib/constants';
+import { persisted } from '$lib/stores/persisted.svelte';
+import { parseModelModalities } from '$lib/utils/modality-parser';
+
+const favoriteModels = persisted<string[]>(FAVORITE_MODELS_LOCALSTORAGE_KEY, []);
 
 /**
  * modelsStore - Reactive store for model management in both MODEL and ROUTER modes
@@ -53,15 +57,17 @@ class ModelsStore {
 	loading = $state(false);
 	updating = $state(false);
 	error = $state<string | null>(null);
-	/** Whether we have attempted to fetch models at least once (success or failure) */
-	hasAttemptedFetch = $state(false);
 	selectedModelId = $state<string | null>(null);
 	selectedModelName = $state<string | null>(null);
+
+	// dedup concurrent fetch() callers, all awaiters share the same inflight promise
+	// without this, ?model=<name> URL handler raced an in-progress fetch and saw an empty list
+	private inflightFetch: Promise<void> | null = null;
 
 	private modelUsage = $state<Map<string, SvelteSet<string>>>(new Map());
 	private modelLoadingStates = new SvelteMap<string, boolean>();
 
-	favoriteModelIds = $state<Set<string>>(this.loadFavoritesFromStorage());
+	favoriteModelIds = $state<Set<string>>(new Set(favoriteModels.value));
 
 	/**
 	 * Model-specific props cache with TTL
@@ -72,7 +78,7 @@ class ModelsStore {
 		ttlMs: MODEL_PROPS_CACHE_TTL_MS,
 		maxEntries: MODEL_PROPS_CACHE_MAX_ENTRIES
 	});
-	private modelPropsFetching = $state<SvelteSet<string>>(new SvelteSet());
+	private modelPropsFetching = $state<Set<string>>(new Set());
 
 	/**
 	 * Version counter for props cache - used to trigger reactivity when props are updated
@@ -117,6 +123,7 @@ class ModelsStore {
 		if (serverStore.isRouterMode) return null;
 
 		const props = serverStore.props;
+		if (props?.model_alias) return props.model_alias;
 		if (!props?.model_path) return null;
 
 		return props.model_path.split(/(\\|\/)/).pop() || null;
@@ -144,7 +151,8 @@ class ModelsStore {
 		if (props?.modalities) {
 			return {
 				vision: props.modalities.vision ?? false,
-				audio: props.modalities.audio ?? false
+				audio: props.modalities.audio ?? false,
+				video: props.modalities.video ?? false
 			};
 		}
 
@@ -152,29 +160,31 @@ class ModelsStore {
 	}
 
 	/**
-	 * Check if a model supports vision modality.
-	 * Applies user force-enable overrides on top of server-detected value.
+	 * Check if a model supports vision modality
 	 */
 	modelSupportsVision(modelId: string): boolean {
-		const serverDetected = this.getModelModalities(modelId)?.vision ?? false;
-		return modelCapabilityStore.isVisionEnabled(modelId, serverDetected);
+		const modalities = this.getModelModalities(modelId);
+		const serverDetected = modalities?.vision ?? false;
+		const result = modelCapabilityStore.isVisionEnabled(modelId, serverDetected);
+		return result;
 	}
 
 	/**
-	 * Check if a model supports audio modality.
-	 * Applies user force-enable overrides on top of server-detected value.
+	 * Check if a model supports audio modality
 	 */
 	modelSupportsAudio(modelId: string): boolean {
-		const serverDetected = this.getModelModalities(modelId)?.audio ?? false;
+		const modalities = this.getModelModalities(modelId);
+		const serverDetected = modalities?.audio ?? false;
 		return modelCapabilityStore.isAudioEnabled(modelId, serverDetected);
 	}
 
 	/**
-	 * Check if a model supports tool-calling (function calling).
-	 * Not detected by the server — defaults to true unless the user has explicitly disabled it.
+	 * Check if a model supports video modality
 	 */
-	modelSupportsToolCalling(modelId: string): boolean {
-		return modelCapabilityStore.isToolCallingEnabled(modelId);
+	modelSupportsVideo(modelId: string): boolean {
+		const modalities = this.getModelModalities(modelId);
+		const serverDetected = modalities?.video ?? false;
+		return modelCapabilityStore.isVideoEnabled(modelId, serverDetected);
 	}
 
 	/**
@@ -188,6 +198,7 @@ class ModelsStore {
 
 		if (modalities.vision) result.push(ModelModality.VISION);
 		if (modalities.audio) result.push(ModelModality.AUDIO);
+		if (modalities.video) result.push(ModelModality.VIDEO);
 
 		return result;
 	}
@@ -272,12 +283,20 @@ class ModelsStore {
 	 * Also fetches modalities for MODEL mode (single model)
 	 */
 	async fetch(force = false): Promise<void> {
-		if (this.loading) return;
+		if (this.inflightFetch) return this.inflightFetch;
 		if (this.models.length > 0 && !force) return;
 
+		this.inflightFetch = this.runFetch();
+		try {
+			await this.inflightFetch;
+		} finally {
+			this.inflightFetch = null;
+		}
+	}
+
+	private async runFetch(): Promise<void> {
 		this.loading = true;
 		this.error = null;
-		this.hasAttemptedFetch = true;
 
 		try {
 			if (!serverStore.props) {
@@ -287,12 +306,14 @@ class ModelsStore {
 			const response = await ModelsService.list();
 
 			const models: ModelOption[] = response.data.map((item: ApiModelDataEntry, index: number) => {
-				const details = response.models?.[index];
+				const details = response.data[index];
 				const rawCapabilities = Array.isArray(details?.capabilities) ? details?.capabilities : [];
 				const displayNameSource =
 					details?.name && details.name.trim().length > 0 ? details.name : item.id;
 				const displayName = this.toDisplayName(displayNameSource);
 				const modelId = details?.model || item.id;
+
+				const caps = parseModelModalities(details);
 
 				return {
 					id: item.id,
@@ -300,48 +321,43 @@ class ModelsStore {
 					model: modelId,
 					description: details?.description,
 					capabilities: rawCapabilities.filter((value: unknown): value is string => Boolean(value)),
+					modalities: caps,
 					details: details?.details,
 					meta: item.meta ?? null,
 					parsedId: ModelsService.parseModelId(modelId),
 					aliases: item.aliases ?? [],
 					tags: item.tags ?? [],
-					upstreamId: item.upstreamId,
-					upstreamLabel: item.upstreamLabel
+					upstreamId: details?.upstreamId,
+					upstreamType: details?.upstreamType,
+					upstreamLabel: details?.upstreamLabel
 				} satisfies ModelOption;
 			});
 
 			this.models = models;
 
-			// Restore previously selected model if it's still available
-			if (!this.selectedModelId) {
-				const savedModelName = this.loadSelectedModelFromStorage();
-				if (savedModelName) {
-					const match = models.find((m) => m.model === savedModelName);
-					if (match) {
-						this.selectedModelId = match.id;
-						this.selectedModelName = match.model;
-					}
-				}
-			}
-
-			// Else, default to the first model from the list
-			if (!this.selectedModelId && models.length > 0) {
-				this.selectedModelId = models[0].id;
-				this.selectedModelName = models[0].model;
+			// Auto-select first model in MODEL mode if no explicit selection yet
+			if (serverStore.isModelMode && this.models.length > 0 && !this.selectedModelId) {
+				this.selectModelById(this.models[0].id);
 			}
 
 			// WORKAROUND: In MODEL mode, /props returns modalities for the single model,
 			// but /v1/models doesn't include modalities. We bridge this gap here.
+			// For openai upstreams, /props returns synthetic false data, so we skip
+			// the bridge and rely on capabilities parsed from /v1/models instead.
 			const serverProps = serverStore.props;
 			if (serverStore.isModelMode && this.models.length > 0 && serverProps?.modalities) {
-				const modalities: ModelModalities = {
-					vision: serverProps.modalities.vision ?? false,
-					audio: serverProps.modalities.audio ?? false
-				};
-				this.modelPropsCache.set(this.models[0].model, serverProps);
-				this.models = this.models.map((model, index) =>
-					index === 0 ? { ...model, modalities } : model
-				);
+				const firstModel = this.models[0];
+				if (firstModel.upstreamType !== 'openai') {
+					const modalities: ModelModalities = {
+						vision: serverProps.modalities.vision ?? false,
+						audio: serverProps.modalities.audio ?? false,
+						video: serverProps.modalities.video ?? false
+					};
+					this.modelPropsCache.set(this.models[0].model, serverProps);
+					this.models = this.models.map((model, index) =>
+						index === 0 ? { ...model, modalities } : model
+					);
+				}
 			}
 		} catch (error) {
 			this.models = [];
@@ -389,22 +405,12 @@ class ModelsStore {
 	 */
 	async fetchModelProps(modelId: string): Promise<ApiLlamaCppServerProps | null> {
 		const cached = this.modelPropsCache.get(modelId);
-		if (cached) {
-			// Invalidate stale cache entries where model metadata changed
-			// (e.g., model reloaded with different quantization or settings)
-			const currentModel = this.routerModels.find((m) => m.id === modelId);
-			const currentSize = currentModel?.status?.args
-				? this.extractModelSizeFromArgs(currentModel.status.args)
-				: null;
-			const cachedSize = cached.model_path
-				? this.extractModelSizeFromPath(cached.model_path)
-				: null;
+		if (cached) return cached;
 
-			if (currentSize && cachedSize && currentSize !== cachedSize) {
-				this.modelPropsCache.delete(modelId);
-			} else if (cached) {
-				return cached;
-			}
+		// openai-type upstreams don't support /props — skip entirely
+		const model = this.models.find((m) => m.model === modelId || m.id === modelId);
+		if (model?.upstreamType === 'openai') {
+			return null;
 		}
 
 		if (serverStore.isRouterMode && !this.isModelLoaded(modelId)) {
@@ -418,7 +424,6 @@ class ModelsStore {
 		try {
 			const props = await PropsService.fetchForModel(modelId);
 			this.modelPropsCache.set(modelId, props);
-			this.propsCacheVersion++;
 			return props;
 		} catch (error) {
 			console.warn(`Failed to fetch props for model ${modelId}:`, error);
@@ -426,28 +431,6 @@ class ModelsStore {
 		} finally {
 			this.modelPropsFetching.delete(modelId);
 		}
-	}
-
-	/**
-	 * Extract a model size identifier from the model path for staleness detection.
-	 * E.g., "/path/to/model-Q4_K_M.gguf" → "Q4_K_M"
-	 */
-	private extractModelSizeFromPath(modelPath: string): string | null {
-		const match = modelPath.match(/[-_](Q\d[_A-Z0-9]+)\.gguf/i);
-		return match?.[1] ?? null;
-	}
-
-	/**
-	 * Extract model size from command-line args array.
-	 * Looks for --model or -m flag containing the model path.
-	 */
-	private extractModelSizeFromArgs(args: string[]): string | null {
-		const modelArg =
-			args.find((a) => a.startsWith('--model=') || a.startsWith('-m='))?.split('=')[1] ??
-			args[args.indexOf('--model') + 1] ??
-			args[args.indexOf('-m') + 1] ??
-			null;
-		return modelArg ? this.extractModelSizeFromPath(modelArg) : null;
 	}
 
 	/**
@@ -473,7 +456,8 @@ class ModelsStore {
 
 				const modalities: ModelModalities = {
 					vision: props.modalities.vision ?? false,
-					audio: props.modalities.audio ?? false
+					audio: props.modalities.audio ?? false,
+					video: props.modalities.video ?? false
 				};
 
 				return { ...model, modalities };
@@ -496,7 +480,8 @@ class ModelsStore {
 
 			const modalities: ModelModalities = {
 				vision: props.modalities.vision ?? false,
-				audio: props.modalities.audio ?? false
+				audio: props.modalities.audio ?? false,
+				video: false
 			};
 
 			this.models = this.models.map((model) =>
@@ -533,7 +518,6 @@ class ModelsStore {
 		try {
 			this.selectedModelId = option.id;
 			this.selectedModelName = option.model;
-			this.saveSelectedModelToStorage(option.model);
 		} finally {
 			this.updating = false;
 		}
@@ -554,7 +538,6 @@ class ModelsStore {
 	clearSelection(): void {
 		this.selectedModelId = null;
 		this.selectedModelName = null;
-		this.saveSelectedModelToStorage(null);
 	}
 
 	findModelByName(modelName: string): ModelOption | null {
@@ -578,6 +561,12 @@ class ModelsStore {
 		const isRouter = serverStore.isRouterMode;
 
 		if (!isRouter) {
+			// In MODEL mode, prefer selectedModelId when multiple models exist
+			// (e.g. OpenRouter upstream that reports MODEL mode via synthetic /props)
+			if (this.selectedModelId) {
+				const model = options.find((m) => m.id === this.selectedModelId);
+				if (model) return model.model;
+			}
 			return options.length > 0 ? options[0].model : null;
 		}
 
@@ -619,8 +608,6 @@ class ModelsStore {
 
 	/** Polling interval in ms for checking model status */
 	private static readonly STATUS_POLL_INTERVAL = 500;
-	/** Maximum polling attempts before timing out (60s at 500ms interval = 120 attempts) */
-	private static readonly MAX_POLL_ATTEMPTS = 120;
 
 	/**
 	 * Poll for expected model status after load/unload operation.
@@ -658,11 +645,6 @@ class ModelsStore {
 			}
 
 			attempt++;
-			if (attempt >= ModelsStore.MAX_POLL_ATTEMPTS) {
-				throw new Error(
-					`Timed out waiting for model to ${expectedStatus === ServerModelStatus.LOADED ? 'load' : 'unload'} after ${attempt} attempts`
-				);
-			}
 			await new Promise((resolve) => setTimeout(resolve, ModelsStore.STATUS_POLL_INTERVAL));
 		}
 	}
@@ -758,44 +740,12 @@ class ModelsStore {
 		}
 
 		this.favoriteModelIds = next;
-
-		try {
-			localStorage.setItem(FAVORITE_MODELS_LOCALSTORAGE_KEY, JSON.stringify([...next]));
-		} catch {
-			toast.error('Failed to save favorite models to local storage');
-		}
-	}
-
-	private saveSelectedModelToStorage(modelName: string | null): void {
-		try {
-			if (modelName) {
-				localStorage.setItem(SELECTED_MODEL_LOCALSTORAGE_KEY, modelName);
-			} else {
-				localStorage.removeItem(SELECTED_MODEL_LOCALSTORAGE_KEY);
-			}
-		} catch {
-			// ignore storage errors
-		}
-	}
-
-	private loadSelectedModelFromStorage(): string | null {
-		try {
-			return localStorage.getItem(SELECTED_MODEL_LOCALSTORAGE_KEY);
-		} catch {
-			return null;
-		}
+		favoriteModels.value = [...next];
 	}
 
 	private loadFavoritesFromStorage(): Set<string> {
-		try {
-			const raw = localStorage.getItem(FAVORITE_MODELS_LOCALSTORAGE_KEY);
-
-			return raw ? new Set(JSON.parse(raw) as string[]) : new Set();
-		} catch {
-			toast.error('Failed to load favorite models from local storage');
-
-			return new Set();
-		}
+		const raw = favoriteModels.value;
+		return new Set(raw);
 	}
 
 	/**
@@ -819,10 +769,8 @@ class ModelsStore {
 		this.loading = false;
 		this.updating = false;
 		this.error = null;
-		this.hasAttemptedFetch = false;
 		this.selectedModelId = null;
 		this.selectedModelName = null;
-		this.saveSelectedModelToStorage(null);
 		this.modelUsage.clear();
 		this.modelLoadingStates.clear();
 		this.modelPropsCache.clear();
@@ -845,7 +793,6 @@ export const routerModels = () => modelsStore.routerModels;
 export const modelsLoading = () => modelsStore.loading;
 export const modelsUpdating = () => modelsStore.updating;
 export const modelsError = () => modelsStore.error;
-export const hasAttemptedFetch = () => modelsStore.hasAttemptedFetch;
 export const selectedModelId = () => modelsStore.selectedModelId;
 export const selectedModelName = () => modelsStore.selectedModelName;
 export const selectedModelOption = () => modelsStore.selectedModel;

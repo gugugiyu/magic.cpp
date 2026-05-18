@@ -25,8 +25,7 @@
 		FolderOpen,
 		Terminal
 	} from '@lucide/svelte';
-	import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
-	import { subagentDialogStore } from '$lib/stores/subagent-dialog.svelte';
+	import { subagentSessionStore, subagentDialogStore } from '$lib/stores/subagent';
 	import { cn } from '$lib/components/ui/utils';
 	import { AgenticSectionType, AttachmentType, FileTypeText } from '$lib/enums';
 	import { formatJsonPretty, applyResponseFilters, copyToClipboard } from '$lib/utils';
@@ -43,7 +42,7 @@
 	import { DatabaseService } from '$lib/services/database.service';
 	import { conversationsStore } from '$lib/stores/conversations.svelte';
 	import { runCommandSessionStore } from '$lib/stores/run-command-session.svelte';
-	import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+	import { serverEndpointStore } from '$lib/services/server-endpoint.service';
 	import { onDestroy } from 'svelte';
 
 	interface Props {
@@ -194,12 +193,21 @@
 						s.type === AgenticSectionType.TOOL_CALL ||
 						s.type === AgenticSectionType.TOOL_CALL_PENDING ||
 						s.type === AgenticSectionType.TOOL_CALL_STREAMING;
-					if (!isT) break;
+					const isReasoning =
+						s.type === AgenticSectionType.REASONING ||
+						s.type === AgenticSectionType.REASONING_PENDING;
+					if (!isT && !isReasoning) break;
 					groupSections.push(s);
 					groupIndices.push(indices[i]);
 					i++;
 				}
-				if (groupSections.length >= 2) {
+				const toolCount = groupSections.filter(
+					(s) =>
+						s.type === AgenticSectionType.TOOL_CALL ||
+						s.type === AgenticSectionType.TOOL_CALL_PENDING ||
+						s.type === AgenticSectionType.TOOL_CALL_STREAMING
+				).length;
+				if (toolCount >= 2) {
 					clusters.push({ type: 'tool-group', sections: groupSections, indices: groupIndices });
 				} else {
 					clusters.push({ type: 'single', section: groupSections[0], index: groupIndices[0] });
@@ -276,15 +284,18 @@
 		};
 	}
 
-	/** Safely extract the skill name from a read_skill section's toolArgs string. */
-	function parseReadSkillName(section: (typeof sectionsParsed)[number]): string {
-		if (!section.toolArgs) return '';
+	/** Safely extract name and path from a read_skill section's toolArgs string. */
+	function parseReadSkillArgs(section: (typeof sectionsParsed)[number]): {
+		name: string;
+		path: string;
+	} {
+		if (!section.toolArgs) return { name: '', path: '' };
 		try {
 			const raw =
 				typeof section.toolArgs === 'string' ? JSON.parse(section.toolArgs) : section.toolArgs;
-			return String(raw?.name ?? '');
+			return { name: String(raw?.name ?? ''), path: String(raw?.path ?? '') };
 		} catch {
-			return '';
+			return { name: '', path: '' };
 		}
 	}
 
@@ -452,7 +463,14 @@
 </script>
 
 {#snippet renderToolGroup(cluster: Extract<SectionCluster, { type: 'tool-group' }>)}
-	{@const toolNames = cluster.sections.map((s) => s.toolName || 'tool')}
+	{@const toolNames = cluster.sections
+		.filter(
+			(s) =>
+				s.type === AgenticSectionType.TOOL_CALL ||
+				s.type === AgenticSectionType.TOOL_CALL_PENDING ||
+				s.type === AgenticSectionType.TOOL_CALL_STREAMING
+		)
+		.map((s) => s.toolName || 'tool')}
 	{@const hasAnyPending = cluster.sections.some(
 		(s) =>
 			s.type === AgenticSectionType.TOOL_CALL_PENDING ||
@@ -658,11 +676,18 @@
 								? 'Error finding skills'
 								: 'Model found skills'}
 					{:else if isReadSkill}
+						{@const readSkillArgs = parseReadSkillArgs(section)}
+						{@const isMainSkillFile = !readSkillArgs.path || readSkillArgs.path === 'SKILL.md'}
 						{#if isPending}
-							Model now reading skill {parseReadSkillName(section)}...
+							{isMainSkillFile ? 'Model now reading skill' : 'Model now exploring'}
+							{isMainSkillFile ? readSkillArgs.name : readSkillArgs.path}...
 						{:else}
-							{hasError ? 'Error reading skill' : 'Model read skill'}
-							{parseReadSkillName(section)}
+							{hasError
+								? 'Error reading skill'
+								: isMainSkillFile
+									? 'Model read skill'
+									: 'Model explored more about the skill'}
+							{isMainSkillFile ? readSkillArgs.name : ''}
 						{/if}
 					{:else if isFileTool}
 						{isPending
@@ -856,7 +881,6 @@
 		</div>
 	{:else if section.type === AgenticSectionType.REASONING}
 		{@const reasoningPreview = truncateToWords(section.content, 25)}
-		{@const hasReasoningMore = section.content.length > reasoningPreview.length}
 		<div class="agentic-inline-block">
 			<button
 				type="button"
@@ -867,8 +891,8 @@
 				<Brain class="h-3.5 w-3.5 shrink-0" />
 				<span class="agentic-label">
 					Thought
-					{#if !isExpanded(index, section) && hasReasoningMore}
-						<span class="agentic-preview"> — {reasoningPreview}…</span>
+					{#if !isExpanded(index, section)}
+						<span class="agentic-preview"> — {reasoningPreview}</span>
 					{/if}
 				</span>
 			</button>

@@ -138,7 +138,7 @@
 	{/if}
 
 	{#if servers.length > 0}
-		<div class="grid grid-cols-3 gap-3">
+		<div class="grid grid-cols-2 gap-3">
 			{#each servers as server (server.id)}
 				<div animate:flip={{ duration: 200 }}>
 					{#if !initialLoadComplete}
@@ -146,11 +146,21 @@
 					{:else}
 						<McpServerCard
 							{server}
-							faviconUrl={mcpStore.getServerFavicon(server.id)}
 							enabled={conversationsStore.isMcpServerEnabledForChat(server.id)}
 							onToggle={async () => await conversationsStore.toggleMcpServerForChat(server.id)}
 							onUpdate={(updates) => mcpStore.updateServer(server.id, updates)}
 							onDelete={() => mcpStore.removeServer(server.id)}
+							isToolEnabled={(toolName) =>
+								conversationsStore.isMcpToolEnabledForChat(server.id, toolName)}
+							onToolToggle={async (toolName, enabled) => {
+								const currentlyEnabled = conversationsStore.isMcpToolEnabledForChat(
+									server.id,
+									toolName
+								);
+								if (currentlyEnabled !== enabled) {
+									await conversationsStore.toggleMcpToolForChat(server.id, toolName);
+								}
+							}}
 						/>
 					{/if}
 				</div>

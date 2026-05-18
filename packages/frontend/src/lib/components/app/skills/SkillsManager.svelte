@@ -63,8 +63,15 @@
 	let editingSkill = $state<SkillDefinition | null>(null);
 	let editContent = $state('');
 
+	// Matches the YAML frontmatter block; group 1 is the body (includes trailing \n before ---).
+	const FRONTMATTER_RE = /^---\s*\n([\s\S]*?\n)---/;
+
 	// Preview mode
 	let previewingSkill = $state<SkillDefinition | null>(null);
+	const previewContent = $derived.by(() => {
+		if (!previewingSkill) return '';
+		return previewingSkill.content.replace(FRONTMATTER_RE, '').trimStart();
+	});
 
 	// Delete confirmation
 	let deletingSkill = $state<SkillDefinition | null>(null);
@@ -94,14 +101,17 @@
 
 	// Load skills on mount (with TTL caching)
 	let hasLoadedForSession = $state(false);
+	let loadTriggered = $state(false);
+
 	$effect(() => {
-		if (hasLoadedForSession) return;
+		if (hasLoadedForSession || loadTriggered) return;
 
 		const now = Date.now();
 		const isStale = now - lastLoadTime > SKILL_CACHE_TTL_MS;
 		const isEmpty = skillsStore.skills.length === 0;
 
 		if (isStale || isEmpty) {
+			loadTriggered = true;
 			void skillsStore.loadSkills().then(() => {
 				lastLoadTime = Date.now();
 				hasLoadedForSession = true;
@@ -140,7 +150,7 @@
 
 	// Helper to extract skill name from frontmatter content
 	function extractNameFromContent(content: string): string | null {
-		const frontmatterMatch = content.match(/^---\s*\n([\s\S]*?)\n---/);
+		const frontmatterMatch = content.match(FRONTMATTER_RE);
 		if (!frontmatterMatch) return null;
 
 		const frontmatterContent = frontmatterMatch[1];
@@ -401,12 +411,27 @@
 		return candidate;
 	}
 
+	function updateFrontmatterTitle(content: string, newTitle: string): string {
+		const match = content.match(FRONTMATTER_RE);
+		if (!match) {
+			return `---\ntitle: ${newTitle}\n---\n\n${content}`;
+		}
+		const body = match[1];
+		const afterBlock = content.slice(match[0].length);
+		const updatedBody = /^title\s*:/m.test(body)
+			? body.replace(/^title\s*:.*$/m, `title: ${newTitle}`)
+			: `title: ${newTitle}\n${body}`;
+		return `---\n${updatedBody}---${afterBlock}`;
+	}
+
 	async function handleDuplicate(skill: SkillDefinition) {
 		const existingNames = new Set(skillsStore.skills.map((s) => s.name));
 		const newName = generateDuplicateName(skill.name, existingNames);
+		const newTitle = newName.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+		const updatedContent = updateFrontmatterTitle(skill.content, newTitle);
 		busySkillName = skill.name;
 		try {
-			await skillsStore.createSkill(newName, skill.content);
+			await skillsStore.createSkill(newName, updatedContent);
 			toast.success(`Skill duplicated as "${newName}"`);
 		} catch (err) {
 			toast.error(`Failed to duplicate: ${(err as Error).message}`);
@@ -602,8 +627,8 @@
 						</div>
 						<Button size="sm" variant="ghost" onclick={cancelPreview}>Back</Button>
 					</div>
-					<div class="rounded-md border bg-background p-4">
-						<MarkdownContent content={previewingSkill.content} />
+					<div class="max-h-[calc(100vh-16rem)] overflow-auto rounded-md border bg-background p-4">
+						<MarkdownContent content={previewContent} />
 					</div>
 				</div>
 			{:else if filteredSkills.length === 0}

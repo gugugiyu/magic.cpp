@@ -13,7 +13,7 @@ export { apiFetch, apiFetchWithParams, apiPost, ApiError, type ApiFetchOptions }
 
 // Attachment utilities
 export { getAttachmentDisplayItems } from './attachment-display';
-export { isTextFile, isImageFile, isPdfFile, isAudioFile } from './attachment-type';
+export { isTextFile, isImageFile, isPdfFile, isAudioFile, isVideoFile } from './attachment-type';
 
 // Textarea utilities
 export { default as autoResizeTextarea } from './autoresize-textarea';
@@ -47,7 +47,10 @@ export { ImageErrorHandler } from './image-error-handler';
 export { setConfigValue, getConfigValue, configToParameterRecord } from './config-helpers';
 
 // CORS Proxy
-export { buildProxiedUrl, getProxiedUrlString, buildProxiedHeaders } from './cors-proxy';
+export { buildProxiedUrl, buildProxiedHeaders } from './cors-proxy';
+
+// URL utilities
+export { extractRootDomain, sanitizeExternalUrl } from './url';
 
 // Conversation utilities
 export { createMessageCountMap, getMessageCount } from './conversation-utils';
@@ -155,9 +158,6 @@ export { createBase64DataUrl } from './data-url';
 // Header utilities
 export { parseHeadersToArray, serializeHeaders } from './headers';
 
-// Favicon utilities
-export { getFaviconUrl } from './favicon';
-
 // Agentic content utilities (structured section derivation)
 export {
 	deriveAgenticSections,
@@ -204,3 +204,5 @@ export { logger, createModuleLogger, LogLevel, type Logger } from './logger';
 
 // JSON repair utilities
 export { repairJsonObject, sanitizeToolName, repairToolCallsJson } from './json-repair';
+
+export { remToPx } from './css';

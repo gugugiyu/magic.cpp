@@ -32,6 +32,20 @@ Rules:
 - Prefer dense, information-rich phrasing
 - Be under 800 words total`;
 
+export const CONVERSATION_TITLE_SYSTEM_PROMPT =
+	'You are a helpful assistant that creates concise conversation titles. Respond with ONLY the title text in English, maximum 10 words. Do not use quotes or punctuation. Just the title.';
+
+export function buildConversationTitleUserPrompt(transcript: string): string {
+	return `Summarize the following conversation into a concise title (max 10 words, English only):\n\n${transcript}`;
+}
+
+export const AUTO_TOOL_SELECTION_SYSTEM_PROMPT = `Select the minimal set of relevant tools from the provided list.
+Return ONLY:
+{"selected_tools":["tool1","tool2"]}
+If none are needed:
+{"selected_tools":[]}
+Use only listed tools. Be conservative.`;
+
 export const TOOL_OUTPUT_SUMMARIZER_PROMPT = `You are an expert tool output summarizer. Your task is to create a concise but comprehensive summary of a tool execution result.
 
 The summary should:
@@ -62,13 +76,13 @@ export const TOOL_CALCULATOR: OpenAIToolDefinition = {
 	function: {
 		name: 'calculator',
 		description:
-			'Evaluate a mathematical expression and return the numeric result, use this instead of hallucinating numbers. Javascript-compatible expressions allowed.',
+			'Evaluate a mathematical expression and return the numeric result, use this instead of hallucinating numbers. Javascript-compatible expressions allowed. Supports trigonometry, min/max, logarithm, and rounding functions',
 		parameters: {
 			type: 'object',
 			properties: {
 				expression: {
 					type: 'string',
-					description: 'A valid JavaScript arithmetic expression, e.g. "(3 + 4) * 2 / 1.5"'
+					description: 'A valid JavaScript arithmetic expression, e.g. "(3 + 4) * 2 / 1.5", "log(2) + round(3.14) - acos(0.76)'
 				}
 			},
 			required: ['expression']
@@ -173,6 +187,11 @@ export const TOOL_READ_SKILL: OpenAIToolDefinition = {
 				name: {
 					type: 'string',
 					description: 'The name identifier of the skill to read (from list_skill results).'
+				},
+				path: {
+					type: 'string',
+					description:
+						'Optional relative path within the skill directory. If omitted, reads SKILL.md. If the path points to a file, returns its content. If it points to a directory, lists entries at depth 1 only (nested directories are not expanded).'
 				}
 			},
 			required: ['name']
@@ -380,6 +399,98 @@ export const TOOL_READ_TODO: OpenAIToolDefinition = {
 	}
 };
 
+export const TOOL_GET_CONVERSATION: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'get_conversation',
+		description: 'Get a list of all conversations with their basic metadata (id, name, folderId, lastModified).',
+		parameters: {
+			type: 'object',
+			properties: {},
+			required: []
+		}
+	}
+};
+
+export const TOOL_READ_CONVERSATION: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'read_conversation',
+		description: 'Read the full message history of a specific conversation by its ID.',
+		parameters: {
+			type: 'object',
+			properties: {
+				id: {
+					type: 'string',
+					description: 'The ID of the conversation to read.'
+				}
+			},
+			required: ['id']
+		}
+	}
+};
+
+export const TOOL_LIST_FOLDERS: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'list_folders',
+		description: 'Get a list of all folders with their basic metadata (id, name, description, summary).',
+		parameters: {
+			type: 'object',
+			properties: {},
+			required: []
+		}
+	}
+};
+
+export const TOOL_GET_FOLDERS: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'get_folders',
+		description: 'Get detailed information about one or more folders by their IDs.',
+		parameters: {
+			type: 'object',
+			properties: {
+				ids: {
+					type: 'array',
+					description: 'Array of folder IDs to retrieve.',
+					items: { type: 'string' }
+				}
+			},
+			required: ['ids']
+		}
+	}
+};
+
+export const TOOL_REFRESH_TOOL_LIST: OpenAIToolDefinition = {
+	type: 'function',
+	function: {
+		name: 'refresh_tool_list',
+		description: `
+Refreshes the available tool list when the current tools are insufficient.
+
+Call this tool IMMEDIATELY if:
+- the user requests a capability that none of the currently available tools can perform
+- the model would otherwise answer "I can't do that"
+- the required tool category appears missing
+  (e.g. calculator, web search, code execution, image generation, file access)
+
+After calling this tool, a new tool list MAY become available that better matches the user's request.
+`,
+		parameters: {
+			type: 'object',
+			properties: {
+				missing_capability: {
+					type: 'string',
+					description:
+						'Short description of the missing capability or tool category needed to fulfill the request'
+				},
+			},
+			required: ['missing_capability']
+		}
+	}
+};
+
 export const BUILTIN_TOOLS: OpenAIToolDefinition[] = [
 	TOOL_CALCULATOR,
 	TOOL_GET_TIME,
@@ -397,5 +508,9 @@ export const BUILTIN_TOOLS: OpenAIToolDefinition[] = [
 	TOOL_RUN_COMMAND,
 	TOOL_CREATE_TODO,
 	TOOL_MARK_TODO,
-	TOOL_READ_TODO
+	TOOL_READ_TODO,
+	TOOL_GET_CONVERSATION,
+	TOOL_READ_CONVERSATION,
+	TOOL_LIST_FOLDERS,
+	TOOL_GET_FOLDERS
 ];

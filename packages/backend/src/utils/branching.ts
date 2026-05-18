@@ -72,6 +72,19 @@ export function filterByLeafNodeId(
 			result.push(currentNode);
 		}
 
+		// When we encounter an assistant message with tool calls, include ALL
+		// tool-result children (not just the one on the direct parent chain).
+		// Parallel tool calls create sibling tool messages; only one leads to
+		// the current leaf, but all belong to the same assistant turn.
+		if (currentNode.role === MessageRole.ASSISTANT && currentNode.children.length > 0) {
+			for (const childId of currentNode.children) {
+				const child = nodeMap.get(childId);
+				if (child && child.role === MessageRole.TOOL && !result.includes(child)) {
+					result.push(child);
+				}
+			}
+		}
+
 		// Stop traversal if parent is null (reached root)
 		if (currentNode.parent === null) {
 			break;

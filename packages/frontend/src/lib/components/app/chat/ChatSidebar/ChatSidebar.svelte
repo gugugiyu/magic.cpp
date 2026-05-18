@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Trash2, Pencil, Pin, PanelLeft, PanelLeftClose } from '@lucide/svelte';
+	import {
+		Trash2,
+		Pencil,
+		Pin,
+		PanelLeft,
+		PanelLeftClose,
+		FolderPlus,
+		ChevronDown,
+		ChevronRight
+	} from '@lucide/svelte';
 	import { ChatSidebarConversationItem, DialogConfirmation } from '$lib/components/app';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -18,6 +27,8 @@
 	import { chatStore } from '$lib/stores/chat.svelte';
 	import { getPreviewText } from '$lib/utils';
 	import ChatSidebarActions from './ChatSidebarActions.svelte';
+	import ChatSidebarFolderItem from './ChatSidebarFolderItem.svelte';
+	import FolderMemoryPopup from './FolderMemoryPopup.svelte';
 
 	const sidebar = Sidebar.useSidebar();
 
@@ -32,6 +43,13 @@
 	let selectedConversationNamePreview = $derived.by(() =>
 		selectedConversation ? getPreviewText(selectedConversation.name) : ''
 	);
+	let showNewFolderInput = $state(false);
+	let newFolderName = $state('');
+	let newFolderDescription = $state('');
+	let selectedFolderForMemory = $state<DatabaseFolder | null>(null);
+	let selectedFolderConversationId = $state<string>('');
+	let foldersExpanded = $state(true);
+	let conversationsExpanded = $state(true);
 
 	let filteredConversations = $derived.by(() => {
 		if (searchQuery.trim().length > 0) {
@@ -51,6 +69,10 @@
 
 	let unpinnedConversations = $derived.by(() => {
 		return conversationTree.filter(({ conversation }) => !conversation.pinned);
+	});
+
+	let unfolderedConversations = $derived.by(() => {
+		return unpinnedConversations.filter(({ conversation }) => !conversation.folderId);
 	});
 
 	let selectedConversationHasDescendants = $derived.by(() => {
@@ -91,7 +113,6 @@
 	function handleConfirmDelete() {
 		if (!selectedConversation) return;
 
-		// Guard against stale reference (conversation may have been deleted elsewhere)
 		const stillExists = conversations().some((c) => c.id === selectedConversation.id);
 		if (!stillExists) {
 			showDeleteDialog = false;
@@ -120,7 +141,6 @@
 		if (sidebar.isMobile) {
 			sidebar.toggle();
 		}
-		// On desktop, don't change sidebar state - let user control it manually
 	}
 
 	export function activateSearchMode() {
@@ -144,6 +164,39 @@
 
 	function handleStopGeneration(id: string) {
 		chatStore.stopGenerationForChat(id);
+	}
+
+	async function handleCreateFolder() {
+		showNewFolderInput = true;
+		newFolderName = '';
+		newFolderDescription = '';
+	}
+
+	async function submitNewFolder() {
+		if (!newFolderName.trim()) {
+			showNewFolderInput = false;
+			return;
+		}
+		await conversationsStore.createFolder(
+			newFolderName.trim(),
+			newFolderDescription.trim() || undefined
+		);
+		showNewFolderInput = false;
+		newFolderName = '';
+		newFolderDescription = '';
+	}
+
+	function handleDeleteFolder(id: string) {
+		conversationsStore.deleteFolder(id);
+	}
+
+	function handleEditFolder(id: string) {
+		conversationsStore.updateFolder(id, { name: 'New Folder Name' });
+	}
+
+	function openFolderMemory(folder: DatabaseFolder, convId: string) {
+		selectedFolderForMemory = folder;
+		selectedFolderConversationId = convId;
 	}
 </script>
 
@@ -185,7 +238,7 @@
 						settingsStore.updateConfig('alwaysShowSidebarOnDesktop', willBeOpen);
 					}
 				}}
-				class="shrink-0"
+				class="hidden shrink-0 md:inline-flex"
 				title="Toggle Sidebar"
 			>
 				{#if sidebar.state === 'collapsed'}
@@ -244,50 +297,177 @@
 		</Sidebar.Group>
 	{/if}
 
+	{#if !isSearchModeActive}
+		<Sidebar.Group class="hide-when-collapsed p-0 px-4">
+			<Sidebar.GroupLabel>
+				<div
+					class="flex w-full cursor-pointer items-center justify-between select-none"
+					onclick={() => (foldersExpanded = !foldersExpanded)}
+					role="button"
+					tabindex="0"
+					onkeydown={(e) => {
+						if (e.key === 'Enter' || e.key === ' ') {
+							e.preventDefault();
+							foldersExpanded = !foldersExpanded;
+						}
+					}}
+				>
+					<div class="flex items-center gap-1">
+						{#if foldersExpanded}
+							<ChevronDown class="h-3.5 w-3.5 text-muted-foreground" />
+						{:else}
+							<ChevronRight class="h-3.5 w-3.5 text-muted-foreground" />
+						{/if}
+						<span>Folders</span>
+					</div>
+					<Button
+						variant="ghost"
+						size="icon"
+						class="h-5 w-5"
+						onclick={(e) => {
+							e.stopPropagation();
+							handleCreateFolder();
+						}}
+					>
+						<FolderPlus class="h-3 w-3 hover:text-foreground" />
+					</Button>
+				</div>
+			</Sidebar.GroupLabel>
+			{#if foldersExpanded}
+				<Sidebar.GroupContent>
+					<Sidebar.Menu>
+						{#each conversationsStore.folders as folder (folder.id)}
+							<Sidebar.MenuItem class="mb-1 p-0">
+								<ChatSidebarFolderItem
+									{folder}
+									{handleMobileSidebarItemClick}
+									onDelete={handleDeleteFolder}
+									onEdit={handleEditFolder}
+									onOpenMemory={openFolderMemory}
+									onSelectConversation={selectConversation}
+									onEditConversation={handleEditConversation}
+									onDeleteConversation={handleDeleteConversation}
+									onStopConversation={handleStopGeneration}
+								/>
+							</Sidebar.MenuItem>
+						{/each}
+						{#if showNewFolderInput}
+							<Sidebar.MenuItem class="mb-2 p-0">
+								<div class="rounded-lg border bg-card p-3 shadow-sm">
+									<div class="mb-2 text-sm font-medium">New Folder</div>
+									<Input
+										class="mb-2 h-8 text-sm"
+										placeholder="Folder name..."
+										bind:value={newFolderName}
+										onkeydown={(e) => {
+											if (e.key === 'Enter') submitNewFolder();
+											if (e.key === 'Escape') showNewFolderInput = false;
+										}}
+									/>
+									<Input
+										class="mb-2 h-8 text-sm"
+										placeholder="Description (optional)..."
+										bind:value={newFolderDescription}
+										onkeydown={(e) => {
+											if (e.key === 'Enter') submitNewFolder();
+											if (e.key === 'Escape') showNewFolderInput = false;
+										}}
+									/>
+									<div class="flex items-center justify-end gap-2">
+										<Button
+											variant="ghost"
+											size="sm"
+											class="h-7 text-xs"
+											onclick={() => {
+												showNewFolderInput = false;
+												newFolderName = '';
+												newFolderDescription = '';
+											}}
+										>
+											Cancel
+										</Button>
+										<Button
+											size="sm"
+											class="h-7 text-xs"
+											disabled={!newFolderName.trim()}
+											onclick={submitNewFolder}
+										>
+											Save
+										</Button>
+									</div>
+								</div>
+							</Sidebar.MenuItem>
+						{/if}
+					</Sidebar.Menu>
+				</Sidebar.GroupContent>
+			{/if}
+		</Sidebar.Group>
+	{/if}
+
 	<Sidebar.Group class="hide-when-collapsed mt-2 space-y-2 p-0 px-4">
 		{#if (filteredConversations.length > 0 && isSearchModeActive) || !isSearchModeActive}
 			<Sidebar.GroupLabel>
-				{isSearchModeActive ? 'Search results' : 'Conversations'}
+				<div
+					class="flex w-full cursor-pointer items-center gap-1 select-none"
+					onclick={() => (conversationsExpanded = !conversationsExpanded)}
+					role="button"
+					tabindex="0"
+					onkeydown={(e) => {
+						if (e.key === 'Enter' || e.key === ' ') {
+							e.preventDefault();
+							conversationsExpanded = !conversationsExpanded;
+						}
+					}}
+				>
+					{#if conversationsExpanded}
+						<ChevronDown class="h-3.5 w-3.5 text-muted-foreground" />
+					{:else}
+						<ChevronRight class="h-3.5 w-3.5 text-muted-foreground" />
+					{/if}
+					{isSearchModeActive ? 'Search results' : 'Conversations'}
+				</div>
 			</Sidebar.GroupLabel>
 		{/if}
 
-		<Sidebar.GroupContent>
-			<Sidebar.Menu>
-				{#each isSearchModeActive ? conversationTree : unpinnedConversations as { conversation, depth } (conversation.id)}
-					<Sidebar.MenuItem class="mb-1 p-0">
-						<ChatSidebarConversationItem
-							conversation={{
-								id: conversation.id,
-								name: conversation.name,
-								lastModified: conversation.lastModified,
-								currNode: conversation.currNode,
-								forkedFromConversationId: conversation.forkedFromConversationId,
-								pinned: conversation.pinned
-							}}
-							{depth}
-							{handleMobileSidebarItemClick}
-							isActive={currentChatId === conversation.id}
-							onSelect={selectConversation}
-							onEdit={handleEditConversation}
-							onDelete={handleDeleteConversation}
-							onStop={handleStopGeneration}
-						/>
-					</Sidebar.MenuItem>
-				{/each}
+		{#if conversationsExpanded || isSearchModeActive}
+			<Sidebar.GroupContent>
+				<Sidebar.Menu>
+					{#each isSearchModeActive ? conversationTree : unfolderedConversations as { conversation, depth } (conversation.id)}
+						<Sidebar.MenuItem class="mb-1 p-0">
+							<ChatSidebarConversationItem
+								conversation={{
+									id: conversation.id,
+									name: conversation.name,
+									lastModified: conversation.lastModified,
+									currNode: conversation.currNode,
+									forkedFromConversationId: conversation.forkedFromConversationId,
+									pinned: conversation.pinned
+								}}
+								{depth}
+								{handleMobileSidebarItemClick}
+								isActive={currentChatId === conversation.id}
+								onSelect={selectConversation}
+								onEdit={handleEditConversation}
+								onDelete={handleDeleteConversation}
+								onStop={handleStopGeneration}
+							/>
+						</Sidebar.MenuItem>
+					{/each}
 
-				{#if (isSearchModeActive ? conversationTree : unpinnedConversations).length === 0}
-					<div class="px-2 py-4 text-center">
-						<p class="mb-4 p-4 text-sm text-muted-foreground">
-							{searchQuery.length > 0
-								? `No conversations matching "${searchQuery}"`
-								: isSearchModeActive
-									? 'Start typing to see results'
-									: 'No conversations yet'}
-						</p>
-					</div>
-				{/if}
-			</Sidebar.Menu>
-		</Sidebar.GroupContent>
+					{#if (isSearchModeActive ? conversationTree : unfolderedConversations).length === 0}
+						<div class="px-2 py-4 text-center">
+							<p class="mb-4 p-4 text-sm text-muted-foreground">
+								{searchQuery.length > 0
+									? `No conversations matching "${searchQuery}"`
+									: isSearchModeActive
+										? 'Start typing to see results'
+										: 'No conversations yet'}
+							</p>
+						</div>
+					{/if}
+				</Sidebar.Menu>
+			</Sidebar.GroupContent>
+		{/if}
 	</Sidebar.Group>
 </ScrollArea>
 
@@ -343,3 +523,14 @@
 		bind:value={editedName}
 	/>
 </DialogConfirmation>
+
+{#if selectedFolderForMemory}
+	<FolderMemoryPopup
+		folder={selectedFolderForMemory}
+		conversationId={selectedFolderConversationId}
+		onClose={() => {
+			selectedFolderForMemory = null;
+			selectedFolderConversationId = '';
+		}}
+	/>
+{/if}

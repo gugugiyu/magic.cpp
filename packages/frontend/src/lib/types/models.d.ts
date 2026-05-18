@@ -3,6 +3,7 @@ import type { ApiModelDataEntry, ApiModelDetails } from '$lib/types/api';
 export interface ModelModalities {
 	vision: boolean;
 	audio: boolean;
+	video: boolean;
 }
 
 export interface ModelOption {
@@ -21,6 +22,8 @@ export interface ModelOption {
 	upstreamId?: string;
 	/** Human-readable label of the owning upstream (backend-specific extension) */
 	upstreamLabel?: string;
+	/** Type of the owning upstream (e.g. 'llamacpp', 'openai') (backend-specific extension) */
+	upstreamType?: string;
 }
 
 export interface ParsedModelId {
@@ -39,4 +42,5 @@ export interface ParsedModelId {
 export interface ModalityCapabilities {
 	hasVision: boolean;
 	hasAudio: boolean;
+	hasVideo: boolean;
 }

@@ -110,8 +110,15 @@ export async function handleProps(req: Request, pool: ModelPool): Promise<Respon
 				return Response.json({ error: `upstream '${upstream.id}' is disabled` }, { status: 503 });
 			}
 			const resp = await proxyRequest(req, upstream, '/props', undefined, PROPS_TIMEOUT_MS);
-			if (!resp.ok) {
-				log.warn(`upstream ${upstream.id} returned ${resp.status} for /props — falling back to synthetic props`);
+			// if not found OR shape is wrong
+			const body = await resp.json() ?? {}
+			if (!resp.ok || (body && !body.model_alias || !body.model_path)) {
+				if (!resp.ok){
+					log.warn(`upstream ${upstream.id} returned ${resp.status} for /props — falling back to synthetic props`);
+				} else {
+					log.warn(`upstream handles /props but wrong shape - failing back to synthetic props`);
+				}
+				
 				return Response.json(SYNTHETIC_PROPS);
 			}
 			return resp;

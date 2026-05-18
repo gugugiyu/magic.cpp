@@ -39,7 +39,10 @@ import {
 	DEFAULT_AGENTIC_CONFIG,
 	TURN_LIMIT_MESSAGE,
 	LLM_ERROR_BLOCK_START,
-	LLM_ERROR_BLOCK_END
+	LLM_ERROR_BLOCK_END,
+	SETTINGS_KEYS,
+	AUTO_TOOL_SELECTION_TOOLS_KEY,
+	AUTO_TOOL_SELECTION_SLIDING_WINDOW
 } from '$lib/constants';
 import { McpSummarizeCancelledError } from '$lib/services/mcp/mcp-summarize-harness';
 import { createModuleLogger } from '$lib/utils/logger';
@@ -53,6 +56,8 @@ import type {
 	McpServerOverride,
 	OpenAIToolDefinition
 } from '$lib/types';
+import { TOOL_REFRESH_TOOL_LIST } from '@shared/constants/prompts-and-tools';
+import { persisted } from '$lib/stores/persisted.svelte';
 import type {
 	AgenticMessage,
 	AgenticToolCallList,
@@ -70,6 +75,13 @@ import type {
 import type { DatabaseMessage, DatabaseMessageExtra } from '$lib/types/database';
 
 const logger = createModuleLogger('agenticStore');
+
+const autoToolsPersisted = persisted<{ tools: string[] } | null>(
+	AUTO_TOOL_SELECTION_TOOLS_KEY,
+	null
+);
+
+// ─── Auto tool selection state (global, persisted to localStorage) ───────────
 
 // ─── Subagent progress types (exported for UI consumption) ───────────────────
 
@@ -111,7 +123,7 @@ function createDefaultSession(): AgenticSession {
 }
 
 function toAgenticMessages(messages: ApiChatMessageData[]): AgenticMessage[] {
-	return messages.map((message) => {
+	const result = messages.map((message) => {
 		if (
 			message.role === MessageRole.ASSISTANT &&
 			message.tool_calls &&
@@ -120,6 +132,7 @@ function toAgenticMessages(messages: ApiChatMessageData[]): AgenticMessage[] {
 			return {
 				role: MessageRole.ASSISTANT,
 				content: message.content,
+				reasoning_content: message.reasoning_content,
 				tool_calls: message.tool_calls.map((call, index) => ({
 					id: call.id ?? `call_${index}`,
 					type: (call.type as ToolCallType.FUNCTION) ?? ToolCallType.FUNCTION,
@@ -128,6 +141,13 @@ function toAgenticMessages(messages: ApiChatMessageData[]): AgenticMessage[] {
 						arguments: call.function?.arguments ?? ''
 					}
 				}))
+			} satisfies AgenticMessage;
+		}
+		if (message.role === MessageRole.ASSISTANT) {
+			return {
+				role: MessageRole.ASSISTANT,
+				content: message.content,
+				reasoning_content: message.reasoning_content
 			} satisfies AgenticMessage;
 		}
 		if (message.role === MessageRole.TOOL && message.tool_call_id) {
@@ -142,12 +162,28 @@ function toAgenticMessages(messages: ApiChatMessageData[]): AgenticMessage[] {
 			content: message.content
 		} satisfies AgenticMessage;
 	});
+	// Debug: log how many image parts survived the conversion
+	const imgCount = result.reduce((n, m) => {
+		if (Array.isArray(m.content))
+			return n + m.content.filter((p: { type: string }) => p.type === 'image_url').length;
+		return n;
+	}, 0);
+	console.debug(
+		`[toAgenticMessages] converted ${messages.length} messages → ${result.length} AgenticMessages, image_url parts=${imgCount}`
+	);
+	return result;
 }
 
 class AgenticStore {
 	private _sessions = $state<Map<string, AgenticSession>>(new Map());
 	/** Tracks the last skill name read via read_skill, for associating with subsequent call_subagent. */
 	private _lastReadSkill = $state<Map<string, string>>(new Map());
+	/** Whether an auto-selection API call is currently in flight. */
+	private _isAutoSelecting = $state(false);
+	/** The globally auto-selected tool names (empty = not yet selected). */
+	private _autoSelectedTools = $state<string[]>(autoToolsPersisted.value?.tools ?? []);
+	/** Error message from the last auto-selection attempt. */
+	private _autoSelectionError = $state<string | null>(null);
 
 	get isReady(): boolean {
 		return true;
@@ -222,6 +258,57 @@ class AgenticStore {
 		this.updateSession(conversationId, { lastError: null });
 	}
 
+	// ─── Auto tool selection state (global, persisted to localStorage) ───
+
+	isAutoSelectingTools(): boolean {
+		return this._isAutoSelecting;
+	}
+
+	hasAutoToolSelection(): boolean {
+		return this._autoSelectedTools.length > 0;
+	}
+
+	getAutoSelectedTools(): string[] {
+		return this._autoSelectedTools;
+	}
+
+	getAutoToolSelectionError(): string | null {
+		return this._autoSelectionError;
+	}
+
+	setAutoSelecting(): void {
+		this._isAutoSelecting = true;
+		this._autoSelectedTools = [];
+		this._autoSelectionError = null;
+	}
+
+	setAutoSelected(tools: string[]): void {
+		this._isAutoSelecting = false;
+		this._autoSelectedTools = tools;
+		this._autoSelectionError = null;
+		this.persistAutoToolSelection();
+	}
+
+	setAutoSelectionError(error: string): void {
+		this._isAutoSelecting = false;
+		this._autoSelectionError = error;
+	}
+
+	clearAutoToolSelection(): void {
+		this._isAutoSelecting = false;
+		this._autoSelectedTools = [];
+		this._autoSelectionError = null;
+		autoToolsPersisted.value = null;
+	}
+
+	clearAllAutoToolSelection(): void {
+		this.clearAutoToolSelection();
+	}
+
+	private persistAutoToolSelection(): void {
+		autoToolsPersisted.value = { tools: this._autoSelectedTools };
+	}
+
 	getConfig(
 		settings: SettingsConfigType,
 		perChatOverrides?: McpServerOverride[],
@@ -234,8 +321,9 @@ class AgenticStore {
 			Number(settings.agenticMaxToolCallsPerTurn) || DEFAULT_AGENTIC_CONFIG.maxToolCallsPerTurn;
 		const hasMcp = hasMcpOverride ?? mcpStore.hasEnabledServers(perChatOverrides);
 		const hasBuiltin = AgenticToolRegistry.fromSettings(settings).getBuiltinTools().length > 0;
+		const hasAutoToolSelection = Boolean(settings[SETTINGS_KEYS.AUTO_TOOL_SELECTION]);
 		return {
-			enabled: (hasMcp || hasBuiltin) && DEFAULT_AGENTIC_CONFIG.enabled,
+			enabled: (hasMcp || hasBuiltin || hasAutoToolSelection) && DEFAULT_AGENTIC_CONFIG.enabled,
 			maxTurns,
 			maxToolPreviewLines,
 			maxToolCallsPerTurn
@@ -251,38 +339,28 @@ class AgenticStore {
 		if (!agenticConfig.enabled) return { handled: false };
 
 		// Collect built-in tools first (no async needed)
-		const registry = AgenticToolRegistry.fromSettings(settings);
-		const builtinTools = registry.getBuiltinTools();
+		let registry = AgenticToolRegistry.fromSettings(settings);
 		let mcpTools: ReturnType<typeof mcpStore.getToolDefinitionsForLLM> = [];
+
+		// Auto tool selection: ask the model to select relevant tools
+		const autoToolSelectionEnabled = Boolean(settings[SETTINGS_KEYS.AUTO_TOOL_SELECTION]);
 
 		if (hasMcpServers) {
 			const initialized = await mcpStore.ensureInitialized(perChatOverrides);
 			if (!initialized) {
-				logger.info('[AgenticStore] MCP not initialized, continuing with built-in tools only');
+				logger.info('MCP not initialized, continuing with built-in tools only');
 			} else {
-				mcpTools = mcpStore.getToolDefinitionsForLLM();
+				mcpTools = mcpStore.getToolDefinitionsForLLM(perChatOverrides);
 			}
 		}
 
 		const tools = registry.mergeWithMcpTools(mcpTools);
-		if (tools.length === 0) {
-			logger.info('[AgenticStore] No tools available, falling back to standard chat');
+		if (tools.length === 0 && !autoToolSelectionEnabled) {
+			logger.info('No tools available, falling back to standard chat');
 			return { handled: false };
 		}
 
-		// Respect per-model tool-calling override set by the user in Settings → Connection.
-		const activeModelId = params.options?.model as string | undefined;
-		if (activeModelId && !modelCapabilityStore.isToolCallingEnabled(activeModelId)) {
-			logger.info(
-				`[AgenticStore] Tool-calling disabled for model "${activeModelId}", falling back to standard chat`
-			);
-			return { handled: false };
-		}
-
-		logger.info(
-			`[AgenticStore] Starting agentic flow with ${tools.length} tools (${builtinTools.length} built-in, ${mcpTools.length} MCP)`
-		);
-
+		// Normalize messages early (needed for auto tool selection)
 		const normalizedMessages: ApiChatMessageData[] = messages
 			.map((msg) => {
 				if ('id' in msg && 'convId' in msg && 'timestamp' in msg)
@@ -299,6 +377,114 @@ class AgenticStore {
 				return true;
 			});
 
+		let effectiveTools = tools;
+
+		logger.info(
+			`Auto tool selection check: enabled=${autoToolSelectionEnabled}, isSelecting=${this._isAutoSelecting}, hasSelection=${this._autoSelectedTools.length > 0}, hasError=${this._autoSelectionError !== null}`
+		);
+
+		if (
+			autoToolSelectionEnabled &&
+			!this._isAutoSelecting &&
+			this._autoSelectedTools.length === 0 &&
+			!this._autoSelectionError
+		) {
+			// Sliding window: use the last N user/assistant exchanges for context
+			// Filter out tool results and empty tool-call-only assistant messages
+			const contextMessages = normalizedMessages
+				.filter((m) => {
+					if (m.role === MessageRole.TOOL) return false;
+					if (m.role === MessageRole.ASSISTANT) {
+						const text = typeof m.content === 'string' ? m.content : '';
+						if (text.trim().length === 0) return false;
+					}
+					return true;
+				})
+				.slice(-AUTO_TOOL_SELECTION_SLIDING_WINDOW);
+			if (contextMessages.length > 0) {
+				logger.info('Starting auto tool selection...');
+				this.setAutoSelecting();
+
+				// Yield to the UI thread so the "selecting" state renders
+				await Promise.resolve();
+
+				// Build conversation context from sliding window
+				const userContent = contextMessages
+					.map((m) => {
+						const role = m.role === MessageRole.USER ? 'USER' : 'ASSISTANT';
+						const text =
+							typeof m.content === 'string'
+								? m.content
+								: Array.isArray(m.content)
+									? m.content
+											.filter((p: { type: string; text?: string }) => p.type === 'text')
+											.map((p: { type: string; text?: string }) => p.text ?? '')
+											.join('\n')
+									: JSON.stringify(m.content);
+						return `${role}: ${text}`;
+					})
+					.join('\n\n');
+
+				logger.info('Calling autoSelectTools API...');
+				const candidateTools = [...AgenticToolRegistry.getAllBuiltinTools(), ...mcpTools];
+				const selectedNames = await AgenticBuiltinToolExecutor.autoSelectTools(
+					userContent,
+					candidateTools,
+					signal
+				);
+
+				// Check if aborted during selection
+				if (signal?.aborted) {
+					logger.info('Auto tool selection aborted');
+					this.clearAutoToolSelection();
+					return { handled: false };
+				}
+
+				// Empty array is valid (no tools needed), null/undefined means failure
+				if (selectedNames !== null && selectedNames !== undefined) {
+					effectiveTools = candidateTools.filter((t) => selectedNames.includes(t.function.name));
+					registry = AgenticToolRegistry.fromToolDefinitions(effectiveTools);
+					this.setAutoSelected(selectedNames);
+					logger.info(`Auto-selected ${effectiveTools.length} tools: ${selectedNames.join(', ')}`);
+				} else {
+					logger.info('Auto tool selection failed, using all candidate tools');
+					effectiveTools = candidateTools;
+					registry = AgenticToolRegistry.fromToolDefinitions(effectiveTools);
+					this.setAutoSelected(candidateTools.map((t) => t.function.name));
+				}
+			}
+		}
+
+		// Inject refresh_tool_list into the tool set when auto-select mode is active
+		if (autoToolSelectionEnabled) {
+			// Narrow to the cached selection on subsequent turns
+			if (!this._isAutoSelecting && this._autoSelectedTools.length > 0) {
+				const selectedNames = new Set(this._autoSelectedTools);
+				effectiveTools = effectiveTools.filter((t) => selectedNames.has(t.function.name));
+				registry = AgenticToolRegistry.fromToolDefinitions(effectiveTools);
+			}
+			effectiveTools = [...effectiveTools, TOOL_REFRESH_TOOL_LIST];
+			registry = AgenticToolRegistry.fromToolDefinitions(effectiveTools);
+		}
+
+		// Respect per-model tool-calling override set by the user in Settings → Connection.
+		const activeModelId = params.options?.model as string | undefined;
+		if (activeModelId && !modelCapabilityStore.isToolCallingEnabled(activeModelId)) {
+			logger.info(
+				`Tool-calling disabled for model "${activeModelId}", falling back to standard chat`
+			);
+			return { handled: false };
+		}
+
+		logger.info(
+			`Starting agentic flow with ${effectiveTools.length} tools (${registry.getBuiltinTools().length} built-in, ${mcpTools.length} MCP)`
+		);
+
+		if (effectiveTools.length === 0) {
+			logger.info('No tools after auto-selection, falling back to standard chat');
+			return { handled: false };
+		}
+
 		this.updateSession(conversationId, {
 			isRunning: true,
 			currentTurn: 0,
@@ -314,7 +500,7 @@ class AgenticStore {
 				conversationId,
 				messages: normalizedMessages,
 				options,
-				tools,
+				tools: effectiveTools,
 				registry,
 				agenticConfig,
 				mcpSummarizeOutputs: Boolean(settings.mcpSummarizeOutputs),
@@ -322,7 +508,8 @@ class AgenticStore {
 				mcpSummarizeHardCap: safeNumber(settings.mcpSummarizeHardCap, 800),
 				mcpSummarizeAllTools: Boolean(settings.mcpSummarizeAllTools),
 				callbacks,
-				signal
+				signal,
+				allCandidateTools: [...AgenticToolRegistry.getAllBuiltinTools(), ...mcpTools]
 			});
 			return { handled: true };
 		} catch (error) {
@@ -336,9 +523,7 @@ class AgenticStore {
 			if (mcpTools.length > 0) {
 				await mcpStore
 					.releaseConnection()
-					.catch((err: unknown) =>
-						logger.warn('[AgenticStore] Failed to release MCP connection:', err)
-					);
+					.catch((err: unknown) => logger.warn('Failed to release MCP connection:', err));
 			}
 		}
 	}
@@ -356,21 +541,25 @@ class AgenticStore {
 		mcpSummarizeAllTools: boolean;
 		callbacks: AgenticFlowCallbacks;
 		signal?: AbortSignal;
+		allCandidateTools?: OpenAIToolDefinition[];
 	}): Promise<void> {
 		const {
 			conversationId,
 			messages,
 			options,
-			tools,
-			registry,
+			tools: _tools,
+			registry: _registry,
 			agenticConfig,
 			mcpSummarizeOutputs,
 			mcpSummarizeLineThreshold,
 			mcpSummarizeHardCap,
 			mcpSummarizeAllTools,
 			callbacks,
-			signal
+			signal,
+			allCandidateTools
 		} = params;
+		let tools = _tools;
+		let registry = _registry;
 		const {
 			onChunk,
 			onReasoningChunk,
@@ -386,6 +575,7 @@ class AgenticStore {
 		} = callbacks;
 
 		const sessionMessages: AgenticMessage[] = toAgenticMessages(messages);
+		console.debug(`[AgenticLoop] sessionMessages built, length=${sessionMessages.length}`);
 		let capturedTimings: ChatMessageTimings | undefined;
 		let totalToolCallCount = 0;
 
@@ -410,6 +600,17 @@ class AgenticStore {
 		for (let turn = 0; turn < maxTurns; turn++) {
 			this.updateSession(conversationId, { currentTurn: turn + 1 });
 			agenticTimings.turns = turn + 1;
+
+			// Debug: snapshot image counts per message at turn start
+			const _dbg_turnImgCounts = sessionMessages.map((m, i) => {
+				const imgs = Array.isArray(m.content)
+					? m.content.filter((p: { type: string }) => p.type === 'image_url').length
+					: 0;
+				return `[${i}:${m.role}:imgs=${imgs}:isArr=${Array.isArray(m.content)}]`;
+			});
+			console.debug(
+				`[AgenticLoop] TURN ${turn + 1} start — sessionMessages snapshot: ${_dbg_turnImgCounts.join(' ')}`
+			);
 
 			if (signal?.aborted) {
 				this.completeFlow(capturedTimings, agenticTimings, onFlowComplete);
@@ -440,7 +641,8 @@ class AgenticStore {
 					sessionMessages as ApiChatMessageData[],
 					{
 						...options,
-						tools: tools.length > 0 ? tools : undefined
+						tools: tools.length > 0 ? tools : undefined,
+						signal
 					},
 					{
 						onChunk: (chunk: string) => {
@@ -601,7 +803,7 @@ class AgenticStore {
 			const maxToolCallsPerTurn = agenticConfig.maxToolCallsPerTurn;
 			if (normalizedCalls.length > maxToolCallsPerTurn) {
 				logger.warn(
-					`[AgenticStore] Capping tool calls from ${normalizedCalls.length} to ${maxToolCallsPerTurn} (maxToolCallsPerTurn)`
+					`Capping tool calls from ${normalizedCalls.length} to ${maxToolCallsPerTurn} (maxToolCallsPerTurn)`
 				);
 				normalizedCalls = normalizedCalls.slice(0, maxToolCallsPerTurn);
 			}
@@ -651,8 +853,70 @@ class AgenticStore {
 					mcpSummarizeLineThreshold,
 					mcpSummarizeHardCap,
 					mcpSummarizeAllTools,
-					executeBuiltinTool: (name, args, convId, msgId, tcId) =>
-						this.executeBuiltinTool(name, args, convId, msgId, tools, signal, tcId)
+					executeBuiltinTool: async (name, args, convId, msgId, tcId) => {
+						if (name === 'refresh_tool_list') {
+							const contextMessages = sessionMessages
+								.filter((m) => {
+									if (m.role === MessageRole.TOOL) return false;
+									if (m.role === MessageRole.ASSISTANT) {
+										const text = typeof m.content === 'string' ? m.content : '';
+										if (text.trim().length === 0) return false;
+									}
+									return true;
+								})
+								.slice(-AUTO_TOOL_SELECTION_SLIDING_WINDOW);
+							let userContent = contextMessages
+								.map((m) => {
+									const role = m.role === MessageRole.USER ? 'USER' : 'ASSISTANT';
+									const text =
+										typeof m.content === 'string'
+											? m.content
+											: Array.isArray(m.content)
+												? m.content
+														.filter((p: { type: string; text?: string }) => p.type === 'text')
+														.map((p: { type: string; text?: string }) => p.text ?? '')
+														.join('\n')
+												: JSON.stringify(m.content);
+									return `${role}: ${text}`;
+								})
+								.join('\n\n');
+
+							// Append the model's stated missing capability to the re-selection context
+							try {
+								const parsedArgs = JSON.parse(args || '{}');
+								if (parsedArgs.missing_capability) {
+									userContent += `\n\nThe model determined it needs: ${parsedArgs.missing_capability}`;
+								}
+							} catch {
+								/* ignore unparseable args */
+							}
+
+							const candidateTools =
+								allCandidateTools ?? tools.filter((t) => t.function.name !== 'refresh_tool_list');
+							const newSelection = await AgenticBuiltinToolExecutor.executeRefreshToolList(
+								userContent,
+								candidateTools,
+								signal
+							);
+
+							if (newSelection !== null && newSelection.length > 0) {
+								const newTools = [
+									...candidateTools.filter((t) => newSelection.includes(t.function.name)),
+									TOOL_REFRESH_TOOL_LIST
+								];
+								tools = newTools;
+								registry = AgenticToolRegistry.fromToolDefinitions(newTools);
+								this.setAutoSelected(newSelection);
+							}
+							return {
+								content: JSON.stringify({
+									refreshed: true,
+									selected_tools: newSelection ?? []
+								})
+							};
+						}
+						return this.executeBuiltinTool(name, args, convId, msgId, tools, signal, tcId);
+					}
 				});
 
 				if (signal?.aborted) {

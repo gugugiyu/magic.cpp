@@ -20,7 +20,7 @@
 	import { MessageRole, KeyboardKey, ChatMessageStatsView } from '$lib/enums';
 	import Label from '$lib/components/ui/label/label.svelte';
 	import { config } from '$lib/stores/settings.svelte';
-	import { isRouterMode } from '$lib/stores/server.svelte';
+	import { isRouterMode } from '$lib/stores/connection';
 	import { modelsStore } from '$lib/stores/models.svelte';
 	import { ServerModelStatus } from '$lib/enums';
 
@@ -263,14 +263,6 @@
 
 		{#if messageStatus?.type === 'cancelled'}
 			<div class="mt-2 text-sm text-muted-foreground italic">Response cancelled</div>
-		{:else if messageStatus?.type === 'error'}
-			<div class="mt-2 text-sm text-destructive">
-				<span class="font-medium">Error from upstream</span>
-				{#if messageStatus.statusCode}
-					<span class="text-xs opacity-70"> (HTTP {messageStatus.statusCode})</span>
-				{/if}
-				<p class="mt-1 text-xs opacity-80">{messageStatus.message}</p>
-			</div>
 		{/if}
 	{:else}
 		<div class="text-sm whitespace-pre-wrap">
@@ -354,7 +346,7 @@
 			{onCopy}
 			{onEdit}
 			{onRegenerate}
-			onContinue={currentConfig.enableContinueGeneration && !hasReasoning ? onContinue : undefined}
+			onContinue={currentConfig.enableContinueGeneration ? onContinue : undefined}
 			{onForkConversation}
 			allowCompact={isLastAssistantMessage}
 			{onDelete}

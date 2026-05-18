@@ -107,7 +107,7 @@
 			{@const Icon = action.icon}
 
 			<Button
-				class="w-full justify-between backdrop-blur-none! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-2 hover:[&>kbd]:opacity-100"
+				class="w-full justify-between pl-2 backdrop-blur-none! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-2 hover:[&>kbd]:opacity-100"
 				href={action.label === 'New chat' ? '?new_chat=true#/' : undefined}
 				onclick={() => action.onClick()}
 				variant="ghost"

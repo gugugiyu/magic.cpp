@@ -14,6 +14,7 @@ import { PresetService } from '$lib/services/preset.service';
 import { settingsStore } from '$lib/stores/settings.svelte';
 import { SETTINGS_KEYS, DEFAULT_PRESET_LOCALSTORAGE_KEY } from '$lib/constants';
 import { builtinToolFields } from '$lib/enums/builtin-tools';
+import { agenticStore } from '$lib/stores/agentic.svelte';
 import type { PresetView, PresetInput } from '@shared/types/presets';
 
 const ACTIVE_PRESET_LOCALSTORAGE_KEY = 'activePresetId';
@@ -202,6 +203,7 @@ class PresetsStore {
 	/**
 	 * Apply a preset globally.
 	 * Updates system message and built-in tool settings.
+	 * Skips tool updates when auto tool selection is active for the current conversation.
 	 */
 	applyPreset(id: string): void {
 		const preset = this.findPreset(id);
@@ -217,8 +219,13 @@ class PresetsStore {
 			[SETTINGS_KEYS.SYSTEM_MESSAGE]: preset.systemPrompt
 		};
 
-		for (const tool of builtinToolFields) {
-			updates[tool.key as keyof SettingsConfigType] = preset.enabledTools.includes(tool.key);
+		// Skip tool updates when auto tool selection is active
+		const autoSelectionActive = agenticStore.hasAutoToolSelection();
+
+		if (!autoSelectionActive) {
+			for (const tool of builtinToolFields) {
+				updates[tool.key as keyof SettingsConfigType] = preset.enabledTools.includes(tool.key);
+			}
 		}
 
 		settingsStore.updateMultipleConfig(updates);

@@ -7,6 +7,7 @@
 export enum FileTypeCategory {
 	IMAGE = 'image',
 	AUDIO = 'audio',
+	VIDEO = 'video',
 	PDF = 'pdf',
 	TEXT = 'text'
 }
@@ -31,6 +32,11 @@ export enum FileTypeAudio {
 	MP3 = 'mp3',
 	WAV = 'wav',
 	WEBM = 'webm'
+}
+
+export enum FileTypeVideo {
+	MP4 = 'mp4',
+	OGG = 'ogg'
 }
 
 export enum FileTypePdf {
@@ -90,6 +96,11 @@ export enum FileExtensionImage {
 export enum FileExtensionAudio {
 	MP3 = '.mp3',
 	WAV = '.wav'
+}
+
+export enum FileExtensionVideo {
+	MP4 = '.mp4',
+	OGG = '.ogg'
 }
 
 export enum FileExtensionPdf {
@@ -176,13 +187,20 @@ export enum MimeTypeAudio {
 	WEBM_OPUS = 'audio/webm;codecs=opus'
 }
 
+export enum MimeTypeVideo {
+	MP4 = 'video/mp4',
+	OGG = 'video/ogg'
+}
+
 export enum MimeTypeImage {
 	JPEG = 'image/jpeg',
 	JPG = 'image/jpg',
 	PNG = 'image/png',
 	GIF = 'image/gif',
 	WEBP = 'image/webp',
-	SVG = 'image/svg+xml'
+	SVG = 'image/svg+xml',
+	ICO = 'image/x-icon',
+	ICO_MICROSOFT = 'image/vnd.microsoft.icon'
 }
 
 export enum MimeTypeText {

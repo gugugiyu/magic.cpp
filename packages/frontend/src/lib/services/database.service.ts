@@ -9,6 +9,7 @@
 
 import * as conversationsAPI from '$lib/api/conversations.api';
 import * as messagesAPI from '$lib/api/messages.api';
+import * as foldersAPI from '$lib/api/folders.api';
 
 /**
  * DatabaseService - Static class providing backward-compatible API for conversation/message operations.
@@ -190,13 +191,48 @@ export class DatabaseService {
 	 * @returns The new pinned status
 	 */
 	static async toggleConversationPin(id: string): Promise<boolean> {
-		const conversation = await db.conversations.get(id);
+		const conversation = await this.getConversation(id);
 		if (!conversation) {
 			throw new Error(`Conversation ${id} not found`);
 		}
 		const newPinnedState = !conversation.pinned;
 		await this.updateConversation(id, { pinned: newPinnedState });
 		return newPinnedState;
+	}
+
+	/**
+	 * Folders
+	 */
+
+	static async createFolder(name: string, description?: string): Promise<DatabaseFolder> {
+		return foldersAPI.createFolder(name, description);
+	}
+
+	static async getFolder(id: string): Promise<DatabaseFolder | undefined> {
+		try {
+			return await foldersAPI.getFolder(id);
+		} catch {
+			return undefined;
+		}
+	}
+
+	static async getAllFolders(): Promise<DatabaseFolder[]> {
+		return foldersAPI.getAllFolders();
+	}
+
+	static async updateFolder(
+		id: string,
+		updates: { name?: string; description?: string; summary?: string }
+	): Promise<DatabaseFolder> {
+		return foldersAPI.updateFolder(id, updates);
+	}
+
+	static async deleteFolder(id: string): Promise<void> {
+		await foldersAPI.deleteFolder(id);
+	}
+
+	static async getFolderConversations(folderId: string): Promise<DatabaseConversation[]> {
+		return foldersAPI.getFolderConversations(folderId);
 	}
 }
 

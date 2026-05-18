@@ -2,13 +2,8 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Table from '$lib/components/ui/table';
 	import { BadgeModality, ActionIconCopyToClipboard } from '$lib/components/app';
-	import { serverStore } from '$lib/stores/server.svelte';
-	import {
-		modelsStore,
-		modelOptions,
-		modelsLoading,
-		hasAttemptedFetch
-	} from '$lib/stores/models.svelte';
+	import { serverStore } from '$lib/stores/connection';
+	import { modelsStore, modelOptions, modelsLoading } from '$lib/stores/models.svelte';
 	import { formatFileSize, formatParameters, formatNumber } from '$lib/utils';
 	import type { ApiLlamaCppServerProps } from '$lib/types';
 
@@ -56,7 +51,7 @@
 
 	// Ensure models are fetched when dialog opens
 	$effect(() => {
-		if (open && models.length === 0 && !isLoadingModels && !hasAttemptedFetch()) {
+		if (open && models.length === 0 && !isLoadingModels) {
 			modelsStore.fetch();
 		}
 	});

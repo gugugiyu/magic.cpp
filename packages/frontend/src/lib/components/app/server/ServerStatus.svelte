@@ -7,7 +7,7 @@
 		serverLoading,
 		serverError,
 		isCompatibilityMode
-	} from '$lib/stores/server.svelte';
+	} from '$lib/stores/connection';
 	import { singleModelName } from '$lib/stores/models.svelte';
 
 	interface Props {

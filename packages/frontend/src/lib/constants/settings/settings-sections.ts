@@ -9,17 +9,16 @@ export const SETTINGS_SECTION_TITLES = {
 	DISPLAY: 'Display',
 	SAMPLING: 'Sampling',
 	PENALTIES: 'Penalties',
+	AGENTIC: 'Agentic',
 	IMPORT_EXPORT: 'Import/Export',
 	CONNECTION: 'Connection',
 	MCP: 'MCP',
-	FILTERS: 'Filters',
 	TOOLS: 'Tools',
 	DEVELOPER: 'Developer'
 } as const;
 
-/** Type for settings section titles */
-export type SettingsSectionTitle =
-	(typeof SETTINGS_SECTION_TITLES)[keyof typeof SETTINGS_SECTION_TITLES];
+/** Type for settings section titles, thread through registry for centralized */
+type SettingsSectionTitle = (typeof SETTINGS_SECTION_TITLES)[keyof typeof SETTINGS_SECTION_TITLES];
 
 /** URL slug → section title mapping for routing */
 export const SETTINGS_SECTION_SLUGS: Record<string, SettingsSectionTitle> = {
@@ -27,10 +26,10 @@ export const SETTINGS_SECTION_SLUGS: Record<string, SettingsSectionTitle> = {
 	display: SETTINGS_SECTION_TITLES.DISPLAY,
 	sampling: SETTINGS_SECTION_TITLES.SAMPLING,
 	penalties: SETTINGS_SECTION_TITLES.PENALTIES,
+	agentic: SETTINGS_SECTION_TITLES.AGENTIC,
 	'import-export': SETTINGS_SECTION_TITLES.IMPORT_EXPORT,
 	connection: SETTINGS_SECTION_TITLES.CONNECTION,
 	mcp: SETTINGS_SECTION_TITLES.MCP,
-	filter: SETTINGS_SECTION_TITLES.FILTERS,
 	tools: SETTINGS_SECTION_TITLES.TOOLS,
 	developer: SETTINGS_SECTION_TITLES.DEVELOPER
 };

@@ -1,7 +1,20 @@
-import { join, relative } from 'path';
+import { join, relative, resolve } from 'path';
 import { readdir, stat, rename } from 'node:fs/promises';
 import type { Config } from '../config.ts';
 import { sandboxPath, isBinaryExtension, hasBinaryBytes, ensureParentDir } from '../utils/sandbox.ts';
+import {
+	findSkillSource,
+	readSkillContent,
+	readSkillFile,
+	listSkillDirectory,
+	parseSkillMarkdown,
+	resolveSkillDir
+} from '../services/skill-io.ts';
+import { getDatabase } from '../database/index.ts';
+import { getAllConversations, getConversation } from '../database/queries/conversations.ts';
+import { getConversationMessages, buildMessageTree } from '../database/queries/messages.ts';
+import { getAllFolders, getFolder } from '../database/queries/folders.ts';
+import { getConversationsByFolderId } from '../database/queries/conversations.ts';
 
 interface BackendToolResult {
 	result: string;
@@ -94,6 +107,66 @@ function requireAdminKey(req: Request, config: Config): Response | null {
 }
 
 const BACKEND_TOOL_HANDLERS: Record<string, BackendToolHandler> = {
+	async get_time(args) {
+		const tz = String(args.timezone ?? process.env.TZ ?? 'UTC');
+		let formatter: Intl.DateTimeFormat;
+		try {
+			formatter = new Intl.DateTimeFormat('en-CA', {
+				timeZone: tz,
+				year: 'numeric',
+				month: '2-digit',
+				day: '2-digit',
+				hour: '2-digit',
+				minute: '2-digit',
+				second: '2-digit',
+				hour12: false,
+				timeZoneName: 'short'
+			});
+		} catch {
+			return { result: `Error: invalid timezone "${tz}"` };
+		}
+		const parts = formatter.formatToParts(new Date());
+		const get = (unit: string) => parts.find((p) => p.type === unit)?.value ?? '';
+		const dateStr = `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}`;
+		const tzAbbr = parts.find((p) => p.type === 'timeZoneName')?.value ?? tz;
+		return { result: JSON.stringify({ iso: dateStr, timezone: tz, tz_abbr: tzAbbr }) };
+	},
+
+	async read_skill(args, config) {
+		const name = String(args.name ?? '');
+		if (!name) return { result: 'Error: name is required' };
+
+		const relPath = args.path != null ? String(args.path) : null;
+
+		const found = await findSkillSource(name);
+		if (!found) return { result: `Error: skill "${name}" not found or not enabled` };
+
+		if (!relPath) {
+			const content = await readSkillContent(found.storeRoot, name);
+			if (content === null) return { result: `Error: SKILL.md not found for "${name}"` };
+			return { result: JSON.stringify({ name, content }) };
+		}
+
+		const dir = resolveSkillDir(found.storeRoot, name);
+		const fullPath = resolve(dir, relPath);
+		if (!fullPath.startsWith(dir)) return { result: 'Error: path escapes skill directory' };
+
+		try {
+			const s = await stat(fullPath);
+			if (s.isDirectory()) {
+				const listing = await listSkillDirectory(found.storeRoot, name, relPath);
+				if (listing === null) return { result: `Error: directory not found: ${relPath}` };
+				return { result: JSON.stringify({ name, path: relPath, listing }) };
+			}
+
+			const content = await readSkillFile(found.storeRoot, name, relPath);
+			if (content === null) return { result: `Error: file not found: ${relPath}` };
+			return { result: JSON.stringify({ name, path: relPath, content }) };
+		} catch {
+			return { result: `Error: path not found: ${relPath}` };
+		}
+	},
+
 	async read_file(args, config) {
 		const path = String(args.path ?? '');
 		if (!path) return { result: 'Error: path is required' };
@@ -102,16 +175,27 @@ const BACKEND_TOOL_HANDLERS: Record<string, BackendToolHandler> = {
 		const file = Bun.file(full);
 		if (!(await file.exists())) return { result: `Error: file not found: ${path}` };
 		if (await hasBinaryBytes(full)) return { result: `Error: file appears to be binary: ${path}` };
+		const stat = await file.stat();
+		const fileSize = stat.size;
 		const content = await file.text();
+		const totalLines = content.split('\n').length;
 		const startLine = args.start_line != null ? Number(args.start_line) : undefined;
 		const endLine = args.end_line != null ? Number(args.end_line) : undefined;
-		if (startLine !== undefined || endLine !== undefined) {
-			const lines = content.split('\n');
-			const start = Math.max(1, startLine ?? 1);
-			const end = Math.min(lines.length, endLine ?? lines.length);
-			return { result: lines.slice(start - 1, end).join('\n') };
-		}
-		return { result: content };
+		const showStart = Math.max(1, startLine ?? 1);
+		const showEnd = Math.min(totalLines, endLine ?? totalLines);
+		const sliced =
+			startLine !== undefined || endLine !== undefined
+				? content.split('\n').slice(showStart - 1, showEnd).join('\n')
+				: content;
+		return {
+			result: sliced,
+			filePath: path,
+			fileSize,
+			startLine: showStart,
+			endLine: showEnd,
+			totalLines,
+			truncated: false
+		};
 	},
 
 	async write_file(args, config) {
@@ -356,6 +440,45 @@ const BACKEND_TOOL_HANDLERS: Record<string, BackendToolHandler> = {
 		} catch (err) {
 			return { result: `Error: ${(err as Error).message}` };
 		}
+	},
+
+	async get_conversation() {
+		const db = getDatabase();
+		const conversations = getAllConversations(db);
+		return { result: JSON.stringify(conversations) };
+	},
+
+	async read_conversation(args) {
+		const id = String(args.id ?? '');
+		if (!id) return { result: 'Error: id is required' };
+
+		const db = getDatabase();
+		const conversation = getConversation(db, id);
+		if (!conversation) return { result: `Error: conversation "${id}" not found` };
+
+		const messages = getConversationMessages(db, id);
+		const messagesWithTree = buildMessageTree(messages);
+
+		return { result: JSON.stringify({ conversation, messages: messagesWithTree }) };
+	},
+
+	async list_folders() {
+		const db = getDatabase();
+		const folders = getAllFolders(db);
+		return { result: JSON.stringify(folders) };
+	},
+
+	async get_folders(args) {
+		const id = String(args.id ?? '');
+		if (!id) return { result: 'Error: id is required' };
+
+		const db = getDatabase();
+		const folder = getFolder(db, id);
+		if (!folder) return { result: `Error: folder "${id}" not found` };
+
+		const conversations = getConversationsByFolderId(db, id);
+
+		return { result: JSON.stringify({ folder, conversations }) };
 	},
 };
 

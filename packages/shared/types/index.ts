@@ -92,11 +92,22 @@ export interface ChatMessageTimings {
 export interface McpServerOverride {
 	serverId: string;
 	enabled: boolean;
+	/** List of tool names that should be disabled for this server */
+	disabledTools?: string[];
 }
 
 export interface TodoItem {
 	text: string;
 	done: boolean;
+}
+
+export interface DatabaseFolder {
+	id: string;
+	name: string;
+	description: string;
+	summary: string;
+	createdAt: number;
+	updatedAt: number;
 }
 
 export interface DatabaseConversation {
@@ -106,6 +117,7 @@ export interface DatabaseConversation {
 	name: string;
 	mcpServerOverrides?: McpServerOverride[];
 	forkedFromConversationId?: string | null;
+	folderId?: string | null;
 	pinned?: boolean | null;
 	todos?: TodoItem[];
 }
@@ -116,6 +128,13 @@ export interface DatabaseConversation {
 
 export interface DatabaseMessageExtraAudioFile {
 	type: AttachmentType.AUDIO;
+	name: string;
+	base64Data: string;
+	mimeType: string;
+}
+
+export interface DatabaseMessageExtraVideoFile {
+	type: AttachmentType.VIDEO;
 	name: string;
 	base64Data: string;
 	mimeType: string;
@@ -193,6 +212,7 @@ export type DatabaseMessageExtra =
 	| DatabaseMessageExtraImageFile
 	| DatabaseMessageExtraTextFile
 	| DatabaseMessageExtraAudioFile
+	| DatabaseMessageExtraVideoFile
 	| DatabaseMessageExtraPdfFile
 	| DatabaseMessageExtraMcpPrompt
 	| DatabaseMessageExtraMcpResource

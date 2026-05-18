@@ -19,8 +19,6 @@
 	let showResetDialog = $state(false);
 	let showIndicator = $derived(isDirty);
 
-	$inspect(isDirty);
-
 	function handleResetClick() {
 		showResetDialog = true;
 	}
@@ -44,7 +42,7 @@
 </script>
 
 <div
-	class="footer sticky bottom-0 flex justify-between border-t border-border/30 p-6"
+	class="footer flex justify-between border-t border-border/30 p-6"
 	style="background: var(--background)"
 >
 	<div class="flex items-center gap-3">

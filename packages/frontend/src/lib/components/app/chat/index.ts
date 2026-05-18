@@ -169,6 +169,7 @@ export { default as ChatForm } from './ChatForm/ChatForm.svelte';
  * appropriate types. Images option is disabled when model lacks vision modality.
  */
 export { default as ChatFormActionAttachmentsDropdown } from './ChatForm/ChatFormActions/ChatFormActionAttachmentsDropdown.svelte';
+export { default as ChatFormActionBuiltinTools } from './ChatForm/ChatFormActions/ChatFormActionBuiltinTools.svelte';
 
 /**
  * Mobile sheet variant of the file attachment selector. Renders a bottom sheet

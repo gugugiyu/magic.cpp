@@ -11,10 +11,13 @@
 
 import { browser } from '$app/environment';
 import { SESSION_COMMANDS_LOCALSTORAGE_KEY } from '$lib/constants';
-import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+import { persisted } from '$lib/stores/persisted.svelte';
+import { serverEndpointStore } from '$lib/services/server-endpoint.service';
+
+const approvedCommandsPersisted = persisted<string[]>(SESSION_COMMANDS_LOCALSTORAGE_KEY, []);
 
 class RunCommandSessionStore {
-	#approved = $state<string[]>(this.loadFromStorage());
+	#approved = $state<string[]>(approvedCommandsPersisted.value);
 	/** Pending approval requests keyed by toolCallId. */
 	#pending = $state<Map<string, { command: string; resolve: (approved: boolean) => void }>>(
 		new Map()
@@ -54,31 +57,12 @@ class RunCommandSessionStore {
 	}
 
 	private loadFromStorage(): string[] {
-		if (!browser) return [];
-
-		try {
-			const stored = localStorage.getItem(SESSION_COMMANDS_LOCALSTORAGE_KEY);
-			if (stored !== null) {
-				const parsed = JSON.parse(stored) as string[];
-				if (Array.isArray(parsed)) {
-					return parsed;
-				}
-			}
-		} catch (error) {
-			console.warn('Failed to load session command approvals:', error);
-		}
-
-		return [];
+		const stored = approvedCommandsPersisted.value;
+		return Array.isArray(stored) ? stored : [];
 	}
 
 	private saveToStorage(): void {
-		if (!browser) return;
-
-		try {
-			localStorage.setItem(SESSION_COMMANDS_LOCALSTORAGE_KEY, JSON.stringify(this.#approved));
-		} catch (error) {
-			console.warn('Failed to save session command approvals:', error);
-		}
+		approvedCommandsPersisted.value = this.#approved;
 	}
 
 	/**

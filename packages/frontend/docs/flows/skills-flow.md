@@ -103,7 +103,24 @@ sequenceDiagram
 
 ### Overview
 
-Skills are **user-managed Markdown files** that extend the model's capabilities. They are stored on the server as `.md` files with optional YAML frontmatter metadata. The model can discover and read skills via built-in tools (`list_skill`, `read_skill`).
+Skills are **user-managed Markdown files** that extend the model's capabilities. Each skill is stored in its own directory as `{name}/SKILL.md` with optional YAML frontmatter metadata. The model can discover and read skills via built-in tools (`list_skill`, `read_skill`), and can also access additional files within a skill's directory using the optional `path` parameter.
+
+### Storage Convention
+
+Skills are stored as directories under the skills folder (default: `data/skills/`):
+
+```
+data/skills/
+├── my-cool-skill/
+│   ├── SKILL.md          # Main skill instructions (required)
+│   ├── reference.md      # Additional reference files
+│   └── templates/        # Subdirectories (depth-1 only in listings)
+│       └── prompt.md
+└── another-skill/
+    └── SKILL.md
+```
+
+When importing a skill via the UI, only `SKILL.md` is created. Models can read additional files using `read_skill(name, path="reference.md")`.
 
 ### Skill File Format
 
@@ -205,7 +222,7 @@ class SkillsStore {
 | Method                           | Used By           | Description                                                           |
 | -------------------------------- | ----------------- | --------------------------------------------------------------------- |
 | `getListSkillEntries()`          | `list_skill` tool | Returns enabled, model-visible skills as `{name, title, description}` |
-| `getReadSkillContent(name)`      | `read_skill` tool | Returns full content by name                                          |
+| `getReadSkillContent(name)`      | _(legacy)_        | Previously used by `read_skill`; now handled by backend               |
 | `isSkillAvailableForModel(name)` | Tool filtering    | Checks enabled + visible to model                                     |
 
 ### Persistence
@@ -303,21 +320,23 @@ Only returns skills that are:
   parameters: {
     type: 'object',
     properties: {
-      name: { type: 'string', description: 'Skill name from list_skill results' }
+      name: { type: 'string', description: 'Skill name from list_skill results' },
+      path: { type: 'string', description: 'Optional relative path within skill directory' }
     },
     required: ['name']
   }
 }
 ```
 
-**Execution:**
+**Execution:** Backend-executed (via `POST /api/tools/execute`).
 
-```typescript
-const content = skillsStore.getReadSkillContent(name);
-return content ?? 'Skill not found';
-```
+| Scenario                   | Behavior                                                             |
+| -------------------------- | -------------------------------------------------------------------- |
+| `path` omitted             | Reads `{name}/SKILL.md` and returns `{ name, content }`              |
+| `path` points to file      | Reads file within skill directory, returns `{ name, path, content }` |
+| `path` points to directory | Lists entries at depth 1 only (nested dirs not expanded)             |
 
-Also tracks `_lastReadSkill` in `agenticStore` for subagent association.
+**Security:** Path traversal (`..`) is rejected. Paths are resolved within the skill directory boundary.
 
 ---
 
@@ -338,16 +357,18 @@ The `skillHasArguments()` utility (`src/lib/services/skill-utils.ts`) checks for
 
 ## Backend API
 
-| Method   | Endpoint            | Purpose                                                   |
-| -------- | ------------------- | --------------------------------------------------------- |
-| `GET`    | `/api/skills`       | List all skills (reads `.md` files from skills directory) |
-| `POST`   | `/api/skills`       | Create new skill (writes `.md` file)                      |
-| `PUT`    | `/api/skills/:name` | Update existing skill (overwrites `.md` file)             |
-| `DELETE` | `/api/skills/:name` | Delete skill (removes `.md` file)                         |
+| Method   | Endpoint            | Purpose                                                         |
+| -------- | ------------------- | --------------------------------------------------------------- |
+| `GET`    | `/api/skills`       | List all skills (reads `{name}/SKILL.md` from skills directory) |
+| `POST`   | `/api/skills`       | Create new skill (writes `{name}/SKILL.md`)                     |
+| `PUT`    | `/api/skills/:name` | Update existing skill (overwrites `{name}/SKILL.md`)            |
+| `DELETE` | `/api/skills/:name` | Delete skill (removes `{name}/` directory)                      |
 
 **Backend handler:** `packages/backend/src/handlers/skills.ts`
 
-Skills are stored as individual `.md` files in the `skills/` directory (configured via `SKILLS_DIRECTORY` constant).
+Skills are stored as directories under the `skills/` folder (configured via `database.skillsFolder` in config). Each skill directory contains at minimum a `SKILL.md` file.
+
+The `read_skill` tool is executed on the backend via `POST /api/tools/execute` and supports reading additional files within a skill's directory using the optional `path` parameter.
 
 ---
 

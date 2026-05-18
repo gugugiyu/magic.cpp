@@ -1,9 +1,10 @@
-import { detectMcpTransportFromUrl, getProxiedUrlString, getFaviconUrl } from '$lib/utils';
+import { detectMcpTransportFromUrl, extractRootDomain } from '$lib/utils';
 import {
 	DEFAULT_MCP_CONFIG,
 	EXPECTED_THEMED_ICON_PAIR_COUNT,
 	MCP_ALLOWED_ICON_MIME_TYPES,
-	MCP_SERVER_ID_PREFIX
+	MCP_SERVER_ID_PREFIX,
+	DOMAIN_FAVICON_TEMPLATE
 } from '$lib/constants';
 import { ColorMode, UrlProtocol } from '$lib/enums';
 import type {
@@ -158,17 +159,7 @@ export class McpIconService {
 		}
 	}
 
-	static proxyIconSrc(src: string, proxyAvailable: boolean): string {
-		if (src.startsWith('data:')) return src;
-		if (!proxyAvailable) return src;
-		return getProxiedUrlString(src);
-	}
-
-	static getMcpIconUrl(
-		icons: MCPResourceIcon[] | undefined,
-		isDark = false,
-		proxyAvailable = false
-	): string | null {
+	static getMcpIconUrl(icons: MCPResourceIcon[] | undefined, isDark = false): string | null {
 		if (!icons?.length) return null;
 
 		const validIcons = icons.filter((icon) => {
@@ -182,26 +173,25 @@ export class McpIconService {
 		const preferredTheme = isDark ? ColorMode.DARK : ColorMode.LIGHT;
 
 		const themedIcon = validIcons.find((icon) => icon.theme === preferredTheme);
-		if (themedIcon) return this.proxyIconSrc(themedIcon.src, proxyAvailable);
+		if (themedIcon) return themedIcon.src;
 
 		const universalIcons = validIcons.filter((icon) => !icon.theme);
 
 		if (universalIcons.length === EXPECTED_THEMED_ICON_PAIR_COUNT) {
-			return this.proxyIconSrc(universalIcons[isDark ? 1 : 0].src, proxyAvailable);
+			return universalIcons[isDark ? 1 : 0].src;
 		}
 
 		if (universalIcons.length > 0) {
-			return this.proxyIconSrc(universalIcons[0].src, proxyAvailable);
+			return universalIcons[0].src;
 		}
 
-		return this.proxyIconSrc(validIcons[0].src, proxyAvailable);
+		return validIcons[0].src;
 	}
 
 	static getServerFavicon(
 		server: MCPServerSettingsEntry | undefined,
 		healthState: { status: string; serverInfo?: { icons?: MCPResourceIcon[] } } | undefined,
-		currentColorMode: string,
-		proxyAvailable: boolean
+		currentColorMode: string
 	): string | null {
 		if (!server) {
 			return null;
@@ -209,12 +199,22 @@ export class McpIconService {
 
 		const isDark = currentColorMode === ColorMode.DARK;
 		if (healthState?.status === 'success' && healthState.serverInfo?.icons) {
-			const mcpIconUrl = this.getMcpIconUrl(healthState.serverInfo.icons, isDark, proxyAvailable);
+			const mcpIconUrl = this.getMcpIconUrl(healthState.serverInfo.icons, isDark);
 			if (mcpIconUrl) {
 				return mcpIconUrl;
 			}
 		}
 
-		return getFaviconUrl(server.url, proxyAvailable);
+		try {
+			const url = new URL(server.url);
+			const rootDomain = extractRootDomain(url);
+			if (rootDomain) {
+				return DOMAIN_FAVICON_TEMPLATE.replace('{domain}', rootDomain);
+			}
+		} catch {
+			// ignore invalid URLs
+		}
+
+		return null;
 	}
 }

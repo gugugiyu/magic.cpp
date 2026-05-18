@@ -8,7 +8,7 @@
 	import { SETTING_CONFIG_INFO, SETTINGS_KEYS } from '$lib/constants';
 	import { SettingsFieldType } from '$lib/enums/settings';
 	import { settingsStore } from '$lib/stores/settings.svelte';
-	import { serverStore, serverLoading } from '$lib/stores/server.svelte';
+	import { serverStore, serverLoading } from '$lib/stores/connection';
 	import { modelsStore, selectedModelName } from '$lib/stores/models.svelte';
 	import { normalizeFloatingPoint } from '$lib/utils/precision';
 	import { ChatSettingsParameterSourceIndicator } from '$lib/components/app';
@@ -17,11 +17,12 @@
 	interface Props {
 		fields: SettingsFieldConfig[];
 		localConfig: SettingsConfigType;
+		disabledFields?: Set<string>;
 		onConfigChange: (key: string, value: string | boolean) => void;
 		onThemeChange?: (theme: string) => void;
 	}
 
-	let { fields, localConfig, onConfigChange, onThemeChange }: Props = $props();
+	let { fields, localConfig, disabledFields, onConfigChange, onThemeChange }: Props = $props();
 
 	let isLoadingServerDefaults = $derived(serverLoading() && !serverStore.props);
 
@@ -41,7 +42,7 @@
 </script>
 
 {#each fields as field (field.key)}
-	<div class="space-y-2">
+	<div class="space-y-2" class:opacity-50={disabledFields?.has(field.key)}>
 		{#if field.type === SettingsFieldType.INPUT}
 			{@const currentValue = String(localConfig[field.key] ?? '')}
 			{@const serverDefault = sp[field.key]}
@@ -78,6 +79,7 @@
 				<Input
 					id={field.key}
 					value={currentValue}
+					disabled={disabledFields?.has(field.key)}
 					oninput={(e) => {
 						// Update local config immediately for real-time badge feedback
 						onConfigChange(field.key, e.currentTarget.value);
@@ -123,6 +125,7 @@
 			<Textarea
 				id={field.key}
 				value={String(localConfig[field.key] ?? '')}
+				disabled={disabledFields?.has(field.key)}
 				onchange={(e) => onConfigChange(field.key, e.currentTarget.value)}
 				placeholder=""
 				class="min-h-[25rem] w-full md:max-w-2xl"
@@ -185,7 +188,10 @@
 				}}
 			>
 				<div class="relative w-full md:w-auto md:max-w-md">
-					<Select.Trigger class="w-full {isCustomRealTime ? 'pr-10' : ''}">
+					<Select.Trigger
+						class="w-full {isCustomRealTime ? 'pr-10' : ''}"
+						disabled={disabledFields?.has(field.key)}
+					>
 						<div class="flex items-center gap-2">
 							{#if selectedOption?.icon}
 								{@const IconComponent = selectedOption.icon}
@@ -236,6 +242,7 @@
 				<Checkbox
 					id={field.key}
 					checked={Boolean(localConfig[field.key])}
+					disabled={disabledFields?.has(field.key)}
 					onCheckedChange={(checked) => onConfigChange(field.key, checked)}
 					class="mt-1"
 				/>

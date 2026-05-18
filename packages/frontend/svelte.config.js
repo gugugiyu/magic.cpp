@@ -21,9 +21,6 @@ const config = {
 			precompress: false,
 			strict: true
 		}),
-		output: {
-			bundleStrategy: 'single'
-		},
 		alias: {
 			$styles: 'src/styles',
 			'@shared': path.resolve('../shared')

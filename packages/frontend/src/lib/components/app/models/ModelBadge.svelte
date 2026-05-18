@@ -2,8 +2,8 @@
 	import { Package, Filter, Sparkles } from '@lucide/svelte';
 	import { BadgeInfo, ActionIconCopyToClipboard } from '$lib/components/app';
 	import ModelId from './ModelId.svelte';
-	import { modelsStore, modelOptions } from '$lib/stores/models.svelte';
-	import { serverStore } from '$lib/stores/server.svelte';
+	import { modelsStore } from '$lib/stores/models.svelte';
+	import { serverStore } from '$lib/stores/connection';
 	import { config } from '$lib/stores/settings.svelte';
 	import { presetsStore } from '$lib/stores/presets.svelte';
 	import { getActiveFilters } from '$lib/utils';
@@ -29,9 +29,7 @@
 	let model = $derived(
 		modelProp ||
 			modelsStore.singleModelName ||
-			(!serverStore.isRouterMode
-				? (modelsStore.selectedModel?.name ?? modelOptions()[0]?.name ?? null)
-				: null)
+			(!serverStore.isRouterMode ? (modelsStore.selectedModel?.name ?? null) : null)
 	);
 	// Show badge when: a model is known AND (explicitly provided, or not in router mode)
 	// or when a preset is active (presets are shown separately)

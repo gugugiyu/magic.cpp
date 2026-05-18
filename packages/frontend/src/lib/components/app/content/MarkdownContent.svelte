@@ -23,6 +23,7 @@
 	import { ImageErrorHandler } from '$lib/utils/image-error-handler';
 	import { highlightCode } from '$lib/utils/code';
 	import { createModuleLogger } from '$lib/utils/logger';
+	import 'katex/dist/katex.min.css';
 	import MarkdownContentStyle from './MarkdownContentStyle.svelte';
 	import type { DatabaseMessageExtra } from '$lib/types/database';
 	import type { MarkdownBlock } from '$lib/utils/markdown-processor';

@@ -64,9 +64,11 @@ export function serveStatic(req: Request, staticDir: string): Response {
 		const ext = extname(filePath).toLowerCase();
 		const contentType = MIME[ext] ?? 'application/octet-stream';
 		const body = readFileSync(filePath);
-		return new Response(body, {
-			headers: { 'Content-Type': contentType },
-		});
+		const headers: Record<string, string> = { 'Content-Type': contentType };
+		if (pathname.includes('/_app/immutable/')) {
+			headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+		}
+		return new Response(body, { headers });
 	}
 
 	// SPA fallback: return index.html for browser requests that don't look like API routes.

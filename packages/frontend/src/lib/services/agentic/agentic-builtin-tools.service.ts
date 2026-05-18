@@ -1,22 +1,113 @@
 import { AgenticToolRegistry } from './agentic-tool-registry.service';
 import { AgenticLoopHarness } from './agentic-loop-harness.service';
-import { BUILTIN_TOOL_EXECUTION_TARGET } from '$lib/enums/builtin-tools';
-import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+import {
+	BUILTIN_TOOL_EXECUTION_TARGET,
+	MATH_ALLOWED_IDENTIFIERS,
+	MATH_SCOPE
+} from '$lib/enums/builtin-tools';
+import { serverEndpointStore } from '$lib/services/server-endpoint.service';
+import { modelsStore } from '$lib/stores/models.svelte';
 import { runCommandSessionStore } from '$lib/stores/run-command-session.svelte';
-import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
-import { subagentSessionStore } from '$lib/stores/subagent-session.svelte';
+import { subagentConfigStore, subagentSessionStore } from '$lib/stores/subagent';
 import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
 import { skillsStore } from '$lib/stores/skills.svelte';
 import { todoStore } from '$lib/stores/todos.svelte';
 import { DatabaseService } from '$lib/services/database.service';
 import { createLinkedController } from '$lib/utils';
-import { SUBAGENT_DEFAULT_PROMPT } from '@shared/constants/prompts-and-tools';
+import {
+	SUBAGENT_DEFAULT_PROMPT,
+	AUTO_TOOL_SELECTION_SYSTEM_PROMPT
+} from '@shared/constants/prompts-and-tools';
 import { AttachmentType, MessageRole, MessageType } from '$lib/enums';
 import type { OpenAIToolDefinition } from '$lib/types';
 import type { DatabaseMessageExtra } from '$lib/types/database';
 import type { ApiChatMessageData } from '$lib/types/api';
+import { normalizeCalculatorExpression } from '$lib/utils/formatters';
+import { stripMarkdownFences, repairJsonObject } from '$lib/utils/json-repair';
+import { formatFileForModel } from '$lib/utils/path-tokens-expansion.js';
+
+interface ToolSelectionResponse {
+	selected_tools: string[];
+}
 
 export class AgenticBuiltinToolExecutor {
+	/**
+	 * Ask the model to select tools based on the user's first message.
+	 * Uses a single non-streaming chat completion with structured JSON output.
+	 */
+	static async autoSelectTools(
+		userMessage: string,
+		allTools: OpenAIToolDefinition[],
+		signal?: AbortSignal
+	): Promise<string[] | null> {
+		try {
+			const baseUrl = serverEndpointStore.isDefault() ? '' : serverEndpointStore.getBaseUrl();
+			const url = baseUrl ? `${baseUrl}/v1/chat/completions` : '/v1/chat/completions';
+
+			const modelName = modelsStore.selectedModelName || modelsStore.models[0]?.model || '';
+
+			const requestBody: Record<string, unknown> = {
+				model: modelName,
+				messages: [
+					{ role: 'system', content: AUTO_TOOL_SELECTION_SYSTEM_PROMPT },
+					{
+						role: 'user',
+						content: `Available tools:\n${JSON.stringify(
+							allTools.map((t) => ({ name: t.function.name, description: t.function.description })),
+							null,
+							2
+						)}\n\nUser request: ${userMessage}`
+					}
+				],
+				stream: false,
+				response_format: { type: 'json_object' }
+			};
+
+			const response = await fetch(url, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(requestBody),
+				signal
+			});
+
+			if (!response.ok) {
+				return null;
+			}
+
+			const data = await response.json();
+			const content = data.choices?.[0]?.message?.content;
+
+			if (!content) {
+				return null;
+			}
+
+			const cleaned = repairJsonObject(stripMarkdownFences(content));
+			const parsed = JSON.parse(cleaned) as ToolSelectionResponse;
+
+			if (!Array.isArray(parsed.selected_tools)) {
+				return null;
+			}
+
+			const availableNames = new Set(allTools.map((t) => t.function.name));
+			const validTools = parsed.selected_tools.filter((name) => availableNames.has(name));
+
+			return validTools;
+		} catch {
+			return null;
+		}
+	}
+	/**
+	 * Re-run auto tool selection with the given context and candidate tools.
+	 * Used by the refresh_tool_list built-in tool during an active agentic flow.
+	 */
+	static async executeRefreshToolList(
+		contextMessages: string,
+		allTools: OpenAIToolDefinition[],
+		signal?: AbortSignal
+	): Promise<string[] | null> {
+		return this.autoSelectTools(contextMessages, allTools, signal);
+	}
+
 	static async executeBuiltinTool(
 		name: string,
 		args: string,
@@ -49,6 +140,60 @@ export class AgenticBuiltinToolExecutor {
 							content: `Error: command '${baseCommand}' is not approved for this session`
 						};
 					}
+				}
+			}
+
+			if (name === 'get_time') {
+				const endpoint = serverEndpointStore.getBaseUrl();
+				try {
+					const resp = await fetch(`${endpoint}/api/tools/execute`, {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ name, args: parsed }),
+						signal
+					});
+					if (!resp.ok) {
+						const text = await resp.text().catch(() => 'Unknown error');
+						return { content: `Error: HTTP ${resp.status} — ${text}` };
+					}
+					const data = (await resp.json()) as {
+						result?: string;
+						error?: string;
+					};
+					if (data.error) return { content: `Error: ${data.error}` };
+					return { content: String(data.result ?? '') };
+				} catch (err) {
+					return { content: `Error: ${err instanceof Error ? err.message : String(err)}` };
+				}
+			}
+
+			if (name === 'read_file') {
+				const endpoint = serverEndpointStore.getBaseUrl();
+				try {
+					const resp = await fetch(`${endpoint}/api/tools/execute`, {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ name, args: parsed }),
+						signal
+					});
+					if (!resp.ok) {
+						const text = await resp.text().catch(() => 'Unknown error');
+						return { content: `Error: HTTP ${resp.status} — ${text}` };
+					}
+					const data = (await resp.json()) as Record<string, unknown>;
+					if (data.error) return { content: `Error: ${data.error}` };
+					const content = String(data.result ?? '');
+					if (content.startsWith('Error:')) return { content };
+					const formatted = formatFileForModel(content, {
+						filePath: String(data.filePath ?? parsed.path ?? ''),
+						fileSize: Number(data.fileSize ?? 0),
+						startLine: Number(data.startLine ?? 1),
+						endLine: Number(data.endLine ?? 1),
+						truncated: data.truncated === true || data.truncated === 'true'
+					});
+					return { content: formatted };
+				} catch (err) {
+					return { content: `Error: ${err instanceof Error ? err.message : String(err)}` };
 				}
 			}
 
@@ -91,8 +236,6 @@ export class AgenticBuiltinToolExecutor {
 		switch (name) {
 			case 'calculator':
 				return { content: this.executeCalculator(parsed) };
-			case 'get_time':
-				return { content: this.executeGetTime(parsed) };
 			case 'get_location':
 				return { content: await this.executeGetLocation() };
 			case 'call_subagent':
@@ -108,8 +251,6 @@ export class AgenticBuiltinToolExecutor {
 				};
 			case 'list_skill':
 				return { content: await this.executeListSkill() };
-			case 'read_skill':
-				return { content: await this.executeReadSkill(parsed, conversationId) };
 			case 'create_todo': {
 				const texts = Array.isArray(parsed.todos)
 					? parsed.todos.filter((t: unknown) => typeof t === 'string')
@@ -136,43 +277,46 @@ export class AgenticBuiltinToolExecutor {
 		}
 	}
 
+	static validateCalculatorExpression(expression: string): void {
+		if (!/^[0-9a-z_+\-*/%().,\s*]*$/i.test(expression)) {
+			throw new Error('expression contains invalid characters');
+		}
+
+		const identifiers = expression.match(/[a-z_][a-z0-9_]*/gi) ?? [];
+
+		for (const id of identifiers) {
+			if (!MATH_ALLOWED_IDENTIFIERS.has(id)) {
+				throw new Error(`unknown identifier: ${id}`);
+			}
+		}
+	}
+
 	private static executeCalculator(parsed: Record<string, unknown>): string {
-		const expression = String(parsed.expression ?? '');
-		if (!expression) return 'Error: missing expression';
+		const raw = String(parsed.expression ?? '').trim();
+		if (!raw) return 'Error: missing expression';
+
 		try {
-			const result = new Function(`"use strict"; return (${expression})`)();
-			if (typeof result !== 'number' || !isFinite(result)) {
+			// Normalize common LLM hallucinations
+			const expression = normalizeCalculatorExpression(raw);
+
+			// Reject dangerous or unsupported syntax
+			this.validateCalculatorExpression(expression);
+
+			const argNames = Object.keys(MATH_SCOPE);
+			const argValues = Object.values(MATH_SCOPE);
+
+			const result = new Function(...argNames, `"use strict"; return (${expression})`)(
+				...argValues
+			);
+
+			if (typeof result !== 'number' || !Number.isFinite(result)) {
 				return 'Error: expression did not produce a finite number';
 			}
+
 			return String(result);
 		} catch (err) {
 			return `Error: ${err instanceof Error ? err.message : String(err)}`;
 		}
-	}
-
-	private static executeGetTime(parsed: Record<string, unknown>): string {
-		const tz = String(parsed.timezone ?? import.meta.env.TZ ?? 'UTC');
-		let formatter: Intl.DateTimeFormat;
-		try {
-			formatter = new Intl.DateTimeFormat('en-CA', {
-				timeZone: tz,
-				year: 'numeric',
-				month: '2-digit',
-				day: '2-digit',
-				hour: '2-digit',
-				minute: '2-digit',
-				second: '2-digit',
-				hour12: false,
-				timeZoneName: 'short'
-			});
-		} catch {
-			return `Error: invalid timezone "${tz}"`;
-		}
-		const parts = formatter.formatToParts(new Date());
-		const get = (unit: string) => parts.find((p) => p.type === unit)?.value ?? '';
-		const dateStr = `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}`;
-		const tzAbbr = parts.find((p) => p.type === 'timeZoneName')?.value ?? tz;
-		return JSON.stringify({ iso: `${dateStr}`, timezone: tz, tz_abbr: tzAbbr });
 	}
 
 	private static executeGetLocation(): Promise<string> {
@@ -432,21 +576,5 @@ export class AgenticBuiltinToolExecutor {
 			});
 		}
 		return JSON.stringify({ skills: entries });
-	}
-
-	private static async executeReadSkill(
-		parsed: Record<string, unknown>,
-		_conversationId: string
-	): Promise<string> {
-		const name = String(parsed.name ?? '');
-		if (!name) {
-			return JSON.stringify({ error: 'Missing required parameter: name' });
-		}
-		await skillsStore.loadSkillsIfStale(30_000);
-		const content = skillsStore.getReadSkillContent(name);
-		if (content === null) {
-			return JSON.stringify({ error: `Skill "${name}" not found or not enabled.` });
-		}
-		return JSON.stringify({ name, content });
 	}
 }

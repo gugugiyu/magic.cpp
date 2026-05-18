@@ -1,8 +1,10 @@
 // Re-export database types from shared package
 export type {
 	McpServerOverride,
+	DatabaseFolder,
 	DatabaseConversation,
 	DatabaseMessageExtraAudioFile,
+	DatabaseMessageExtraVideoFile,
 	DatabaseMessageExtraImageFile,
 	DatabaseMessageExtraLegacyContext,
 	DatabaseMessageExtraMcpPrompt,

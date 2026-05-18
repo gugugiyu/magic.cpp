@@ -199,3 +199,36 @@ export function formatAgenticTurn(
 
 	return parts.join('\n\n');
 }
+
+export function normalizeCalculatorExpression(input: string): string {
+	return (
+		input
+			.toLowerCase()
+
+			// Unicode normalization
+			.replace(/[×✕]/g, '*')
+			.replace(/[÷]/g, '/')
+			.replace(/[−–—]/g, '-')
+			.replace(/[π]/g, 'pi')
+
+			// Allow Math.sqrt() style syntax
+			.replace(/\bmath\./gi, '')
+
+			// JS exponent normalization
+			.replace(/\^/g, '**')
+
+			// Optional natural language cleanup
+			.replace(/\bplus\b/g, '+')
+			.replace(/\bminus\b/g, '-')
+			.replace(/\btimes\b/g, '*')
+			.replace(/\bmultiplied by\b/g, '*')
+			.replace(/\bdivided by\b/g, '/')
+
+			// Side-by-side calculation
+			// E.g. 3(4+1), 2pi
+			.replace(/(\d)([a-z(])/gi, '$1*$2')
+			.replace(/([)])(\d|[a-z])/gi, '$1*$2')
+
+			.trim()
+	);
+}

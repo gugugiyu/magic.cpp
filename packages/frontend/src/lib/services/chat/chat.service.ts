@@ -9,7 +9,7 @@ import {
 	sanitizeToolName,
 	ApiError
 } from '$lib/utils';
-import { serverEndpointStore } from '$lib/stores/server-endpoint.svelte';
+import { serverEndpointStore } from '$lib/services/server-endpoint.service';
 import { settingsStore } from '$lib/stores/settings.svelte';
 import {
 	ATTACHMENT_LABEL_PDF_FILE,
@@ -24,7 +24,12 @@ import {
 	UrlProtocol
 } from '$lib/enums';
 import type { ApiChatMessageContentPart, ApiChatCompletionToolCall } from '$lib/types/api';
-import type { DatabaseMessageExtraMcpPrompt, DatabaseMessageExtraMcpResource } from '$lib/types';
+import type {
+	DatabaseMessageExtraAudioFile,
+	DatabaseMessageExtraMcpPrompt,
+	DatabaseMessageExtraMcpResource,
+	DatabaseMessageExtraVideoFile
+} from '$lib/types';
 import { modelsStore } from '$lib/stores/models.svelte';
 import { parseReasoningChunk, parseReasoningMessage } from '$lib/utils/reasoning-parser';
 
@@ -95,7 +100,8 @@ export class ChatService {
 			timings_per_token,
 			// Config options
 			disableReasoningParsing,
-			excludeReasoningFromContext
+			excludeReasoningFromContext,
+			continueFinalMessage
 		} = options;
 
 		const normalizedMessages: ApiChatMessageData[] = messages
@@ -122,20 +128,39 @@ export class ChatService {
 			});
 
 		// Filter out image attachments if the model doesn't support vision
-		if (options.model && !modelsStore.modelSupportsVision(options.model)) {
-			normalizedMessages.forEach((msg) => {
+		const _dbg_visionSupported = options.model
+			? modelsStore.modelSupportsVision(options.model)
+			: true;
+		const _dbg_imageCount = normalizedMessages.reduce((n, msg) => {
+			if (Array.isArray(msg.content))
+				return (
+					n +
+					msg.content.filter((p: ApiChatMessageContentPart) => p.type === ContentPartType.IMAGE_URL)
+						.length
+				);
+			return n;
+		}, 0);
+		console.debug(
+			`[ChatService:visionFilter] model="${options.model}" supportsVision=${_dbg_visionSupported} imagePartsInMessages=${_dbg_imageCount} msgCount=${normalizedMessages.length}`
+		);
+		if (options.model && !_dbg_visionSupported) {
+			normalizedMessages.forEach((msg, _dbg_idx) => {
 				if (Array.isArray(msg.content)) {
+					const before = msg.content.length;
 					msg.content = msg.content.filter((part: ApiChatMessageContentPart) => {
 						if (part.type === ContentPartType.IMAGE_URL) {
-							console.info(
-								`[ChatService] Skipping image attachment in message history (model "${options.model}" does not support vision)`
+							console.warn(
+								`[ChatService:visionFilter] STRIPPING image from msg[${_dbg_idx}] role=${msg.role} — model "${options.model}" does not support vision. OBJ_REF=${Object.prototype.toString.call(msg.content)}`
 							);
-
 							return false;
 						}
-
 						return true;
 					});
+					if (msg.content.length !== before) {
+						console.warn(
+							`[ChatService:visionFilter] msg[${_dbg_idx}] content mutated in-place from ${before} parts to ${msg.content.length} — THIS REFERENCE IS SHARED WITH sessionMessages`
+						);
+					}
 					// If only text remains and it's a single part, simplify to string
 					if (msg.content.length === 1 && msg.content[0].type === ContentPartType.TEXT) {
 						msg.content = msg.content[0].text;
@@ -204,6 +229,11 @@ export class ChatService {
 		requestBody.reasoning_format = disableReasoningParsing
 			? ReasoningFormat.NONE
 			: ReasoningFormat.AUTO;
+
+		if (continueFinalMessage) {
+			requestBody.continue_final_message = true;
+			requestBody.add_generation_prompt = false;
+		}
 
 		if (temperature !== undefined) requestBody.temperature = temperature;
 		if (max_tokens !== undefined) {
@@ -866,6 +896,22 @@ export class ChatService {
 				input_audio: {
 					data: audio.base64Data,
 					format: audio.mimeType.includes('wav') ? 'wav' : 'mp3'
+				}
+			});
+		}
+
+		const videoFiles = message.extra.filter(
+			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraVideoFile =>
+				extra.type === AttachmentType.VIDEO
+		);
+
+		for (const video of videoFiles) {
+			contentParts.push({
+				type: ContentPartType.INPUT_VIDEO,
+				input_video: {
+					data: video.base64Data,
+					format:
+						video.mimeType === 'video/mp4' ? 'mp4' : video.mimeType === 'video/ogg' ? 'ogg' : 'auto'
 				}
 			});
 		}

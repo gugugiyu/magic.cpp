@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Plug, Check, X, RefreshCw, Loader2, ChevronDown } from '@lucide/svelte';
+	import { Plug, X, RefreshCw, Loader2, ChevronDown } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -10,15 +10,10 @@
 		serverEndpointStore,
 		serverEndpointConfig,
 		isUsingDefaultEndpoint
-	} from '$lib/stores/server-endpoint.svelte';
+	} from '$lib/services/server-endpoint.service';
 	import { modelsStore, modelOptions, selectedModelId } from '$lib/stores/models.svelte';
-	import {
-		serverStore,
-		serverError,
-		serverLoading,
-		serverRetryAttempt
-	} from '$lib/stores/server.svelte';
-	import { subagentConfigStore } from '$lib/stores/subagent-config.svelte';
+	import { serverStore, serverError } from '$lib/stores/connection';
+	import { subagentConfigStore } from '$lib/stores/subagent';
 	import { modelCapabilityStore } from '$lib/stores/model-capabilities.svelte';
 	import { toast } from 'svelte-sonner';
 	import { slide } from 'svelte/transition';
@@ -37,16 +32,6 @@
 	let isRefreshing = $state(false);
 	let activeModelId = $derived(selectedModelId());
 	let dismissedError = $state<string | null>(null);
-
-	// ─── Connection health polling ────────────────────────────────────────────
-	$effect(() => {
-		const interval = setInterval(() => {
-			if (document.visibilityState === 'visible') {
-				serverStore.fetch();
-			}
-		}, 5000);
-		return () => clearInterval(interval);
-	});
 
 	$effect(() => {
 		if (!serverError()) {
@@ -68,8 +53,9 @@
 	let subagentSelectedModel = $derived(subagentConfigStore.config.model);
 	let subagentSummarizeEnabled = $derived(subagentConfigStore.config.summarizeEnabled);
 
-	function handleModelSelect(modelId: string) {
-		modelsStore.selectModelById(modelId);
+	async function handleModelSelect(modelId: string) {
+		await modelsStore.selectModelById(modelId);
+		toast.success(`Model ${modelsStore.selectedModelName} selected`);
 	}
 
 	async function handleRefreshModels() {
@@ -91,10 +77,16 @@
 
 	function handleEndpointChange() {
 		const trimmed = endpointInput.trim();
-		if (trimmed && trimmed !== serverEndpointStore.getBaseUrl()) {
-			serverEndpointStore.setBaseUrl(trimmed);
-			dismissedError = null;
+		if (!trimmed) return;
+		try {
+			new URL(trimmed);
+			if (trimmed !== serverEndpointStore.getBaseUrl()) {
+				serverEndpointStore.setBaseUrl(trimmed);
+				dismissedError = null;
+			}
 			toast.success('Server endpoint updated');
+		} catch {
+			toast.error('Invalid server endpoint URL');
 		}
 	}
 
@@ -142,6 +134,7 @@
 
 	function handleSubagentModelSelect(modelId: string) {
 		subagentConfigStore.setModel(modelId);
+		toast.success(`Subagent ${subagentConfigStore.getModel()} selected`);
 	}
 
 	function handleSubagentSummarizeToggle(checked: boolean) {
@@ -151,7 +144,9 @@
 	function groupModelsByUpstream(models: ModelOption[]): Map<string, ModelOption[]> {
 		const groups = new SvelteMap<string, ModelOption[]>();
 		for (const model of models) {
-			const key = model.upstreamLabel || model.upstreamId || 'Unknown';
+			const type = model.upstreamType || 'unknown';
+			const label = model.upstreamLabel || model.upstreamId || 'Unknown';
+			const key = `${type} - ${label}`;
 			if (!groups.has(key)) {
 				groups.set(key, []);
 			}
@@ -165,22 +160,16 @@
 	<div class="space-y-3">
 		<label for="server-endpoint" class="text-sm font-medium"> Server Endpoint </label>
 
-		<div class="flex gap-2">
-			<Input
-				id="server-endpoint"
-				type="url"
-				bind:value={endpointInput}
-				onblur={handleEndpointChange}
-				onkeydown={handleEndpointKeydown}
-				oninput={handleEndpointInput}
-				placeholder="http://localhost:8080"
-				class="w-full"
-			/>
-
-			<Button variant="outline" size="icon" onclick={handleEndpointChange} title="Save endpoint">
-				<Check class="h-4 w-4" />
-			</Button>
-		</div>
+		<Input
+			id="server-endpoint"
+			type="url"
+			bind:value={endpointInput}
+			onblur={handleEndpointChange}
+			onkeydown={handleEndpointKeydown}
+			oninput={handleEndpointInput}
+			placeholder="http://localhost:8080"
+			class="w-full"
+		/>
 
 		<div class="flex items-center justify-between">
 			<p class="text-xs text-muted-foreground">
@@ -190,11 +179,6 @@
 					Using custom endpoint
 				{/if}
 			</p>
-			{#if serverLoading()}
-				<span class="animate-pulse text-xs text-info">
-					Connecting… attempt {serverRetryAttempt() + 1}/3
-				</span>
-			{/if}
 		</div>
 	</div>
 
@@ -204,7 +188,7 @@
 				<Loader2 class="mr-2 h-4 w-4 animate-spin" />
 				Refreshing...
 			{:else}
-				<RefreshCw class="mr-2 h-4 w-4" />
+				<RefreshCw class={`mr-2 h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
 				Refresh Models
 			{/if}
 		</Button>
@@ -258,6 +242,7 @@
 						{@const serverModalities = modelsStore.getModelModalities(modelId)}
 						{@const serverVision = serverModalities?.vision ?? false}
 						{@const serverAudio = serverModalities?.audio ?? false}
+						{@const serverVideo = serverModalities?.video ?? false}
 						{@const overrides = modelCapabilityStore.getOverride(modelId)}
 						<div class="border-b border-border/20 last:border-b-0">
 							<div class="flex items-center">
@@ -340,6 +325,23 @@
 										/>
 										<span class="text-xs">
 											Audio{serverAudio ? ' (auto-detected)' : ''}
+										</span>
+									</label>
+									<label
+										class="flex items-center gap-2 {serverVideo
+											? 'cursor-default opacity-50'
+											: 'cursor-pointer'}"
+									>
+										<Checkbox
+											id="cap-video-{modelId}"
+											checked={serverVideo || (overrides.video ?? false)}
+											disabled={serverVideo}
+											onCheckedChange={(c: boolean | 'indeterminate') =>
+												modelCapabilityStore.setVideo(modelId, Boolean(c))}
+											class="h-3.5 w-3.5"
+										/>
+										<span class="text-xs">
+											Video{serverVideo ? ' (auto-detected)' : ''}
 										</span>
 									</label>
 								</div>

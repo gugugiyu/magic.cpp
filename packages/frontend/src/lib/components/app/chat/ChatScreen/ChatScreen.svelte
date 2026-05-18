@@ -35,11 +35,11 @@
 		serverLoading,
 		serverError,
 		serverStore,
-		isRouterMode,
 		isCompatibilityMode
-	} from '$lib/stores/server.svelte';
-	import { modelsStore, modelOptions, selectedModelId } from '$lib/stores/models.svelte';
+	} from '$lib/stores/connection';
+	import { modelsStore } from '$lib/stores/models.svelte';
 	import { presetsStore } from '$lib/stores/presets.svelte';
+	import { filesystemStore } from '$lib/stores/filesystem.svelte.js';
 	import { isFileTypeSupported, filterFilesByModalities } from '$lib/utils';
 	import { parseFilesToMessageExtras, processFilesToChatUploaded } from '$lib/utils/browser-only';
 	import { ErrorDialogType } from '$lib/enums';
@@ -107,8 +107,24 @@
 	let welcomeMessage = $state(getWelcomeMessage());
 
 	let isEmpty = $derived(
-		showCenteredEmpty && !activeConversation() && activeMessages().length === 0 && !isLoading()
+		(showCenteredEmpty || (activeConversation() && activeMessages().length === 0)) && !isLoading()
 	);
+
+	let activeFolderName = $derived.by(() => {
+		const conv = activeConversation();
+		if (!conv?.folderId) return null;
+		return conversationsStore.folders.find((f) => f.id === conv.folderId)?.name ?? null;
+	});
+
+	let placeholderHint = $derived.by(() => {
+		const base = serverStore.props?.modalities?.audio
+			? 'Record audio, type a message '
+			: 'Type a message';
+		if (activeFolderName) {
+			return `${activeFolderName} - ${base}`;
+		}
+		return base;
+	});
 
 	let activeErrorDialog = $derived(errorDialog());
 	let isServerLoading = $derived(serverLoading());
@@ -122,32 +138,11 @@
 		activeConversation() ? hasSteeringRequest(activeConversation()!.id) : false
 	);
 
-	let isRouter = $derived(isRouterMode());
-
 	let conversationModel = $derived(
 		chatStore.getConversationModel(activeMessages() as DatabaseMessage[])
 	);
 
-	let activeModelId = $derived.by(() => {
-		const options = modelOptions();
-
-		if (!isRouter) {
-			return options.length > 0 ? options[0].model : null;
-		}
-
-		const selectedId = selectedModelId();
-		if (selectedId) {
-			const model = options.find((m) => m.id === selectedId);
-			if (model) return model.model;
-		}
-
-		if (conversationModel) {
-			const model = options.find((m) => m.model === conversationModel);
-			if (model) return model.model;
-		}
-
-		return null;
-	});
+	let activeModelId = $derived.by(() => modelsStore.resolveActiveModelId(conversationModel));
 
 	let modelPropsVersion = $state(0);
 
@@ -166,6 +161,15 @@
 		if (activeModelId) {
 			void modelPropsVersion;
 			return modelsStore.modelSupportsAudio(activeModelId);
+		}
+
+		return false;
+	});
+
+	let hasVideoModality = $derived.by(() => {
+		if (activeModelId) {
+			void modelPropsVersion;
+			return modelsStore.modelSupportsVideo(activeModelId);
 		}
 
 		return false;
@@ -322,7 +326,11 @@
 		}
 
 		// Use model-specific capabilities for file validation
-		const capabilities = { hasVision: hasVisionModality, hasAudio: hasAudioModality };
+		const capabilities = {
+			hasVision: hasVisionModality,
+			hasAudio: hasAudioModality,
+			hasVideo: hasVideoModality
+		};
 		const { supportedFiles, unsupportedFiles, modalityReasons } = filterFilesByModalities(
 			generallySupported,
 			capabilities
@@ -335,6 +343,7 @@
 
 			if (hasVisionModality) supportedTypes.push('images');
 			if (hasAudioModality) supportedTypes.push('audio files');
+			if (hasVideoModality) supportedTypes.push('video files');
 
 			fileErrorData = {
 				generallyUnsupported,
@@ -373,6 +382,16 @@
 			initialMessage = pendingDraft.message;
 			uploadedFiles = pendingDraft.files;
 		}
+
+		filesystemStore.onFileSelect = (path: string) => {
+			console.log('[ChatScreen] File selected:', path);
+			console.log('[ChatScreen] chatScreenFormRef:', chatScreenFormRef);
+			if (chatScreenFormRef) {
+				chatScreenFormRef.insertText(`@file("${path}")`);
+			} else {
+				console.warn('[ChatScreen] chatScreenFormRef is not set');
+			}
+		};
 	});
 
 	$effect(() => {
@@ -506,9 +525,7 @@
 				<h1 class="mb-2 text-2xl font-semibold tracking-tight md:text-3xl">{welcomeMessage}</h1>
 
 				<p class="text-muted-foreground md:text-lg">
-					{serverStore.props?.modalities?.audio
-						? 'Record audio, type a message '
-						: 'Type a message'} or upload files to get started
+					{placeholderHint} or upload files to get started
 				</p>
 
 				{#if presetsStore.activePreset && presetsStore.activePreset.commonPrompts.length > 0}

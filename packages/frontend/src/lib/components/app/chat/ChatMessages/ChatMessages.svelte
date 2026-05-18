@@ -2,11 +2,14 @@
 	import { fadeInView } from '$lib/actions/fade-in-view.svelte';
 	import { ChatMessage } from '$lib/components/app';
 	import CompactionSummaryMessage from './CompactionSummaryMessage.svelte';
+	import AutoToolSelectionMessage from './AutoToolSelectionMessage.svelte';
 	import { setChatActionsContext } from '$lib/contexts';
 	import { MessageRole, AttachmentType } from '$lib/enums';
 	import { chatStore } from '$lib/stores/chat.svelte';
-	import { conversationsStore, activeConversation } from '$lib/stores/conversations.svelte';
+	import { conversationsStore } from '$lib/stores/conversations.svelte';
 	import { config } from '$lib/stores/settings.svelte';
+	import { agenticStore } from '$lib/stores/agentic.svelte';
+	import { SETTINGS_KEYS } from '$lib/constants';
 	import { motionStore } from '$lib/stores/motion.svelte';
 	import { fly } from 'svelte/transition';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -27,7 +30,7 @@
 
 	let { class: className, messages = [], onUserAction }: Props = $props();
 
-	let allConversationMessages = $state<DatabaseMessage[]>([]);
+	let allConversationMessages = $derived(conversationsStore.allActiveMessages);
 	const currentConfig = config();
 
 	setChatActionsContext({
@@ -102,26 +105,8 @@
 	});
 
 	function refreshAllMessages() {
-		const conversation = activeConversation();
-
-		if (conversation) {
-			return conversationsStore.getConversationMessages(conversation.id).then((msgs) => {
-				allConversationMessages = msgs;
-			});
-		} else {
-			allConversationMessages = [];
-			return Promise.resolve();
-		}
+		return conversationsStore.refreshActiveMessages();
 	}
-
-	// Single effect that tracks both conversation and message changes
-	$effect(() => {
-		const conversation = activeConversation();
-
-		if (conversation) {
-			refreshAllMessages().catch((err) => console.error('Failed to refresh messages:', err));
-		}
-	});
 
 	let displayMessages = $derived.by(() => {
 		if (!messages.length) {
@@ -198,11 +183,9 @@
 
 					if (next.role === MessageRole.TOOL) {
 						toolMessages.push(next);
-
 						j++;
-					} else if (next.role === MessageRole.ASSISTANT) {
+					} else if (next.role === MessageRole.ASSISTANT && hasAgenticContent(next)) {
 						toolMessages.push(next);
-
 						j++;
 					} else {
 						break;
@@ -221,6 +204,7 @@
 				}
 			}
 
+			//console.log("HERE", boundaryIndices, visibleIdx, result)
 			const siblingInfo = getMessageSiblings(allConversationMessages, msg.id);
 
 			result.push({
@@ -258,6 +242,29 @@
 		);
 		return extra ? (extra as { tokensSaved: number }).tokensSaved : null;
 	}
+
+	/**
+	 * Auto tool selection state (global, shared across conversations).
+	 */
+	let autoToolSelectionEnabled = $derived(
+		Boolean(currentConfig[SETTINGS_KEYS.AUTO_TOOL_SELECTION])
+	);
+	let autoToolState = $derived(
+		autoToolSelectionEnabled
+			? {
+					isSelecting: agenticStore.isAutoSelectingTools(),
+					selectedTools: agenticStore.getAutoSelectedTools(),
+					error: agenticStore.getAutoToolSelectionError()
+				}
+			: undefined
+	);
+	let showAutoToolSelection = $derived(
+		autoToolSelectionEnabled &&
+			autoToolState !== undefined &&
+			(autoToolState.isSelecting ||
+				autoToolState.selectedTools.length > 0 ||
+				autoToolState.error !== null)
+	);
 </script>
 
 <div
@@ -273,6 +280,13 @@
 				<CompactionSummaryMessage content={message.content} tokensSaved={compactionTokens} />
 			</div>
 		{:else if message.role === MessageRole.ASSISTANT}
+			{#if isLastAssistantMessage && showAutoToolSelection && autoToolState}
+				<AutoToolSelectionMessage
+					isSelecting={autoToolState.isSelecting}
+					selectedTools={autoToolState.selectedTools}
+					error={autoToolState.error}
+				/>
+			{/if}
 			<div in:fly={motionStore.fly()} use:fadeInView>
 				<ChatMessage
 					class="mx-auto w-full max-w-[48rem]"

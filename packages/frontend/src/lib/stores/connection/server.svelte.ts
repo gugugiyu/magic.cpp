@@ -1,57 +1,25 @@
-import { PropsService } from '$lib/services/props.service';
 import { ServerRole } from '$lib/enums';
+import { ApiError } from '$lib/utils/api-fetch';
+import { checkHealth, fetchProps } from '$lib/api/connections.api';
+import { poolStatusStore } from './pool-status.svelte';
 
-/**
- * serverStore - Server connection state, configuration, and role detection
- *
- * This store manages the server connection state and properties fetched from `/props`.
- * It provides reactive state for server configuration and role detection.
- *
- * **Architecture & Relationships:**
- * - **PropsService**: Stateless service for fetching `/props` data
- * - **serverStore** (this class): Reactive store for server state
- * - **modelsStore**: Independent store for model management (uses PropsService directly)
- *
- * **Key Features:**
- * - **Server State**: Connection status, loading, error handling
- * - **Role Detection**: MODEL (single model) vs ROUTER (multi-model)
- * - **Default Params**: Server-wide generation defaults
- */
 class ServerStore {
-	/**
-	 *
-	 *
-	 * State
-	 *
-	 *
-	 */
-
 	props = $state<ApiLlamaCppServerProps | null>(null);
 	loading = $state(false);
 	error = $state<string | null>(null);
 	role = $state<ServerRole | null>(null);
-	/** Current retry attempt during fetchWithRetry (0 = first try, increments on retries) */
 	retryAttempt = $state(0);
 	private fetchPromise: Promise<void> | null = null;
 
-	/**
-	 * Maximum retries for transient /props failures (network blips, 5xx).
-	 * 404s are not retried — they indicate an unsupported endpoint.
-	 */
 	private static readonly MAX_RETRIES = 2;
-
-	/**
-	 * Base delay in ms for exponential backoff (1s, 2s, 4s, ...).
-	 */
 	private static readonly RETRY_BASE_DELAY_MS = 1000;
 
-	/**
-	 *
-	 *
-	 * Getters
-	 *
-	 *
-	 */
+	private static readonly MAX_RECOVERY_RETRIES = 5;
+	private static readonly RECOVERY_BASE_DELAY_MS = 10_000;
+	private static readonly RECOVERY_MAX_DELAY_MS = 120_000;
+
+	private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+	private recoveryAttempt = 0;
 
 	get defaultParams(): ApiLlamaCppServerProps['default_generation_settings']['params'] | null {
 		return this.props?.default_generation_settings?.params || null;
@@ -75,45 +43,41 @@ class ServerStore {
 		return this.role === ServerRole.MODEL;
 	}
 
-	/** Whether the current error indicates an unsupported endpoint (app runs in compatibility mode) */
 	get isCompatibilityMode(): boolean {
 		return this.error?.includes('does not support model metadata endpoint') ?? false;
 	}
 
 	/**
+	 * Fetch server properties and health.
 	 *
-	 *
-	 * Data Handling
-	 *
-	 *
+	 * @param silent - When true, skips loading state management so the UI
+	 *   doesn't flash a loading splash. Error state is still updated so
+	 *   connection loss is reflected. Intended for background polling.
 	 */
+	async fetch(silent = false): Promise<void> {
+		if (!silent) {
+			this.cancelRecovery();
+			this.loading = true;
+			this.error = null;
+			this.retryAttempt = 0;
+		}
 
-	async fetch(): Promise<void> {
 		if (this.fetchPromise) return this.fetchPromise;
-
-		this.loading = true;
-		this.error = null;
 
 		const fetchPromise = (async () => {
 			try {
-				const isOpenAIOnly = await this.quickHealthCheck();
-
-				if (isOpenAIOnly) {
-					this.props = null;
-					this.error =
-						'Server does not support model metadata endpoint (/props) — running in compatibility mode';
-					this.role = ServerRole.MODEL;
-				} else {
-					const props = await this.fetchWithRetry();
-					this.props = props;
-					this.error = null;
-					this.detectRole(props);
-				}
+				const result = await this.executeFetch();
+				this.applyResult(result);
 			} catch (error) {
 				this.error = this.getErrorMessage(error);
 				console.error('Error fetching server properties:', error);
+				if (!silent) {
+					this.startRecovery();
+				}
 			} finally {
-				this.loading = false;
+				if (!silent) {
+					this.loading = false;
+				}
 				this.fetchPromise = null;
 			}
 		})();
@@ -123,32 +87,111 @@ class ServerStore {
 	}
 
 	/**
+	 * Execute the core fetch sequence without touching loading/error state.
+	 */
+	private async executeFetch(): Promise<
+		{ type: 'compat' } | { type: 'props'; props: ApiLlamaCppServerProps }
+	> {
+		const isOpenAIOnly = await this.quickHealthCheck();
+
+		if (isOpenAIOnly) {
+			return { type: 'compat' };
+		}
+
+		const props = await this.fetchWithRetry();
+		return { type: 'props', props };
+	}
+
+	/**
+	 * Apply a successful fetch result to store state and cancel any pending recovery.
+	 */
+	private applyResult(
+		result: { type: 'compat' } | { type: 'props'; props: ApiLlamaCppServerProps }
+	): void {
+		if (result.type === 'compat') {
+			this.props = null;
+			this.error =
+				'Server does not support model metadata endpoint (/props) — running in compatibility mode';
+			this.role = ServerRole.MODEL;
+		} else {
+			this.props = result.props;
+			this.error = null;
+			this.detectRole(result.props);
+		}
+		this.cancelRecovery();
+	}
+
+	// ─── Silent background recovery ────────────────────────────────────────
+
+	private startRecovery(): void {
+		this.cancelRecovery();
+		this.recoveryAttempt = 0;
+		this.scheduleRecovery();
+	}
+
+	private cancelRecovery(): void {
+		if (this.recoveryTimer) {
+			clearTimeout(this.recoveryTimer);
+			this.recoveryTimer = null;
+		}
+		this.recoveryAttempt = 0;
+	}
+
+	private scheduleRecovery(): void {
+		if (this.recoveryAttempt >= ServerStore.MAX_RECOVERY_RETRIES) return;
+
+		const baseDelay = Math.min(
+			ServerStore.RECOVERY_BASE_DELAY_MS * 2 ** this.recoveryAttempt,
+			ServerStore.RECOVERY_MAX_DELAY_MS
+		);
+		const jitter = Math.random() * 0.5 * baseDelay;
+		const delay = baseDelay + jitter;
+
+		this.recoveryTimer = setTimeout(async () => {
+			this.recoveryTimer = null;
+			this.recoveryAttempt++;
+
+			if (this.fetchPromise) {
+				this.scheduleRecovery();
+				return;
+			}
+
+			try {
+				const result = await this.executeFetch();
+				this.applyResult(result);
+			} catch {
+				this.scheduleRecovery();
+			} finally {
+				this.fetchPromise = null;
+			}
+		}, delay);
+	}
+
+	// ─── Health & Props fetching ────────────────────────────────────────────
+
+	/**
 	 * Lightweight health check to determine whether /props is needed.
-	 * If the backend reports that all upstreams are OpenAI-type, we skip
-	 * the /props fetch entirely (OpenAI endpoints don't have /props).
-	 * Falls back gracefully (returns false) on any failure, allowing
-	 * the normal /props flow to proceed.
+	 * Always updates poolStatusStore when a response is received (even non-ok),
+	 * so the pool badge reflects the latest known state.
 	 */
 	private async quickHealthCheck(): Promise<boolean> {
 		try {
-			const response = await fetch('./health');
-			if (!response.ok) return false;
-			const data = await response.json();
-			if (data.upstreams && Array.isArray(data.upstreams)) {
-				return (
-					data.upstreams.length > 0 &&
-					data.upstreams.every((u: { type: string }) => u.type === 'openai')
-				);
+			const data = await checkHealth();
+			poolStatusStore.updateFromHealth(data);
+
+			if (data.upstreams?.length > 0 && data.upstreams.every((u) => u.type === 'openai')) {
+				return true;
 			}
 			return false;
 		} catch {
+			poolStatusStore.clear();
 			return false;
 		}
 	}
 
 	/**
 	 * Fetch /props with exponential backoff retry for transient errors.
-	 * Skips retry for 404s (endpoint not supported) — these are permanent.
+	 * Skips retry for 404/401/403 (permanent errors).
 	 */
 	private async fetchWithRetry(): Promise<ApiLlamaCppServerProps> {
 		let lastError: unknown;
@@ -156,10 +199,8 @@ class ServerStore {
 		for (let attempt = 0; attempt <= ServerStore.MAX_RETRIES; attempt++) {
 			this.retryAttempt = attempt;
 			try {
-				const props = await PropsService.fetch();
+				const props = await fetchProps();
 
-				// Guard: if the response lacks the expected llama.cpp shape,
-				// treat it as a permanent error so callers can fall back gracefully.
 				if (!this.isValidPropsShape(props)) {
 					throw new Error('Server response is not a recognized llama.cpp /props shape');
 				}
@@ -173,29 +214,22 @@ class ServerStore {
 					throw error;
 				}
 
-				const delay = ServerStore.RETRY_BASE_DELAY_MS * 2 ** attempt;
-				await new Promise((resolve) => setTimeout(resolve, delay));
+				const baseDelay = ServerStore.RETRY_BASE_DELAY_MS * 2 ** attempt;
+				const jitter = Math.random() * 0.5 * baseDelay;
+				await new Promise((resolve) => setTimeout(resolve, baseDelay + jitter));
 			}
 		}
 
 		throw lastError;
 	}
 
-	/**
-	 * Validate that the /props response has the expected llama.cpp shape.
-	 * OpenAI-compatible endpoints may return a different structure.
-	 */
 	private isValidPropsShape(props: unknown): props is ApiLlamaCppServerProps {
 		if (!props || typeof props !== 'object') return false;
 		const obj = props as Record<string, unknown>;
-		// At minimum, expect model_path (llama.cpp) or default_generation_settings
 		if (!('model_path' in obj) && !('default_generation_settings' in obj)) return false;
-		// If default_generation_settings is present, ensure it has the required nested structure
 		if ('default_generation_settings' in obj) {
 			const dgs = obj.default_generation_settings;
 			if (!dgs || typeof dgs !== 'object') return false;
-			// ik_llama.cpp wrap up to default_generation_settings only
-			// we'll check inline whether temp is found
 			if (
 				!('params' in (dgs as Record<string, unknown>)) &&
 				!('temperature' in (dgs as Record<string, unknown>))
@@ -205,22 +239,33 @@ class ServerStore {
 		return true;
 	}
 
-	/**
-	 * Determine if an error is permanent (not worth retrying).
-	 * 404s indicate the endpoint doesn't exist — no point retrying.
-	 */
 	private isPermanentError(error: unknown): boolean {
+		if (error instanceof ApiError) {
+			return error.status === 404 || error.status === 401 || error.status === 403;
+		}
 		if (error instanceof Error) {
 			const message = error.message || '';
-			// 404 means endpoint not found — permanent
 			if (message.includes('404')) return true;
-			// 401/403 means auth failure — retrying won't help
 			if (message.includes('401') || message.includes('403')) return true;
 		}
 		return false;
 	}
 
 	private getErrorMessage(error: unknown): string {
+		if (error instanceof ApiError) {
+			switch (error.status) {
+				case 404:
+					return 'Server not found: Upstream not found';
+				case 403:
+				case 401:
+					return 'Access denied — check API key and permissions';
+				case 503:
+					return 'Server temporarily unavailable';
+				case 500:
+					return 'Server error — check server logs for details';
+			}
+		}
+
 		if (error instanceof Error) {
 			const message = error.message || '';
 
@@ -232,14 +277,6 @@ class ServerStore {
 				return 'Server address not found — check the server URL configuration';
 			} else if (message.includes('ETIMEDOUT') || message.includes('Request timed out')) {
 				return 'Request timed out — server may be overloaded or unreachable';
-			} else if (message.includes('503')) {
-				return 'Server temporarily unavailable';
-			} else if (message.includes('500')) {
-				return 'Server error — check server logs for details';
-			} else if (message.includes('404')) {
-				return 'Server does not support model metadata endpoint (/props) — running in compatibility mode';
-			} else if (message.includes('403') || message.includes('401')) {
-				return 'Access denied — check API key and permissions';
 			} else if (message.includes('not a recognized llama.cpp /props shape')) {
 				return 'Server returned unexpected response — expected llama.cpp format';
 			}
@@ -249,6 +286,7 @@ class ServerStore {
 	}
 
 	clear(): void {
+		this.cancelRecovery();
 		this.props = null;
 		this.error = null;
 		this.loading = false;
@@ -256,14 +294,6 @@ class ServerStore {
 		this.retryAttempt = 0;
 		this.fetchPromise = null;
 	}
-
-	/**
-	 *
-	 *
-	 * Utilities
-	 *
-	 *
-	 */
 
 	private detectRole(props: ApiLlamaCppServerProps): void {
 		const newRole = props?.role === ServerRole.ROUTER ? ServerRole.ROUTER : ServerRole.MODEL;

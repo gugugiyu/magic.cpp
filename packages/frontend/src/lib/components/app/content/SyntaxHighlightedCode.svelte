@@ -1,5 +1,5 @@
 <script lang="ts">
-	import hljs from 'highlight.js';
+	import hljs from 'highlight.js/lib/common';
 	import { onDestroy } from 'svelte';
 	import { mode } from 'mode-watcher';
 	import { ColorMode } from '$lib/enums';

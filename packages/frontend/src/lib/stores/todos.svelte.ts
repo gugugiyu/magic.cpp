@@ -1,5 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { DatabaseService } from '$lib/services/database.service';
+import { conversationsStore } from '$lib/stores/conversations.svelte';
 import type { TodoItem } from '@shared/types';
 
 class TodoStore {
@@ -14,9 +15,19 @@ class TodoStore {
 	}
 
 	async loadTodos(convId: string): Promise<void> {
-		if (this.loadedConversations.get(convId)) return;
+		if (this.loadedConversations.has(convId)) return;
+
+		const conversationExists = conversationsStore.conversations.some((c) => c.id === convId);
+		if (!conversationExists) {
+			return;
+		}
+
 		try {
-			const conv = await DatabaseService.getConversation(convId);
+			// Use active conversation if already loaded to avoid duplicate API fetch
+			const conv =
+				conversationsStore.activeConversation?.id === convId
+					? conversationsStore.activeConversation
+					: await DatabaseService.getConversation(convId);
 			if (conv?.todos) {
 				this.conversationTodos.set(convId, conv.todos);
 			}
@@ -70,6 +81,16 @@ class TodoStore {
 		const current = this.getTodos(convId);
 		if (index < 0 || index >= current.length) return current;
 		const updated = current.map((item, i) => (i === index ? { ...item, text } : item));
+		await this.setTodos(convId, updated);
+		return updated;
+	}
+
+	/** Delete a todo item by its 0-based index */
+	async deleteTodo(convId: string, index: number): Promise<TodoItem[]> {
+		await this.loadTodos(convId);
+		const current = this.getTodos(convId);
+		if (index < 0 || index >= current.length) return current;
+		const updated = current.filter((_, i) => i !== index);
 		await this.setTodos(convId, updated);
 		return updated;
 	}
